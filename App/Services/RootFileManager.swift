@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 import UIKit
 
 /// 微信输入法安装目录定位与 root 文件操作。
@@ -156,17 +157,27 @@ enum RootFileManager {
         try FileManager.default.copyItem(at: staged, to: target)
     }
 
+    /// iOS Foundation 不提供 Process，使用 POSIX posix_spawn 调用越狱工具
+    @discardableResult
+    private static func runExecutable(_ path: String, arguments: [String]) -> Bool {
+        var pid: pid_t = 0
+        var argv: [UnsafeMutablePointer<CChar>?] = [strdup(path)]
+        argv.append(contentsOf: arguments.map { strdup($0) })
+        argv.append(nil)
+        defer { for p in argv { free(p) } }
+        guard posix_spawn(&pid, path, nil, nil, &argv, nil) == 0 else { return false }
+        var status: Int32 = 0
+        _ = waitpid(pid, &status, 0)
+        return true
+    }
+
     /// 修改 appex 内文件后尝试伪签，兼容 iOS 16.2 的代码签名校验
     static func reSignPluginIfNeeded(pluginDir: URL) {
         let ldidCandidates = ["/var/jb/usr/bin/ldid", "/usr/bin/ldid"]
         guard let ldid = ldidCandidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
             return
         }
-        let task = Process()
-        task.launchPath = ldid
-        task.arguments = ["-S", pluginDir.path]
-        try? task.run()
-        task.waitUntilExit()
+        _ = runExecutable(ldid, arguments: ["-S", pluginDir.path])
     }
 
     /// 立即重启微信输入法进程，让 ini 改动生效
@@ -176,12 +187,7 @@ enum RootFileManager {
             ("/usr/bin/killall", ["wxkb"])
         ]
         for (path, args) in cmds where FileManager.default.isExecutableFile(atPath: path) {
-            let task = Process()
-            task.launchPath = path
-            task.arguments = args
-            try? task.run()
-            task.waitUntilExit()
-            break
+            if runExecutable(path, arguments: args) { break }
         }
     }
 }
