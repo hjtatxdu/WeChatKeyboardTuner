@@ -23,12 +23,13 @@ jobs:
             -scheme WeChatKeyboardTuner \
             -configuration Release -sdk iphoneos \
             -destination 'generic/platform=iOS' \
+            -derivedDataPath "$PWD/build/DerivedData" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" \
             build
 
       - name: Pseudo-sign and package IPA
         run: |
-          APP="$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -print -quit)"
+          APP="$(find build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -print -quit)"
           test -n "$APP" || { echo "未找到编译产物 .app" >&2; exit 1; }
           ldid -S "$APP"
           mkdir -p Payload
@@ -39,7 +40,7 @@ jobs:
       - name: Package deb (needed for root access)
         run: |
           brew install dpkg
-          APP="$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -print -quit)"
+          APP="$(find build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -print -quit)"
           ./packaging/build-deb.sh "$APP"
 
       - name: Upload IPA artifact
