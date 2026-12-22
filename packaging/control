@@ -1,8 +1,7 @@
 Package: com.wxkb.tuner
-Version: 1.1.0
+Version: 1.1.1
 Architecture: iphoneos-arm64
 Maintainer: WeChatKeyboardTuner
 Section: Utilities
-Depends: firmware (>= 16.2)
 Name: 微信键盘调整
 Description: 调整 iOS 微信输入法长按快捷短语、深浅色、左上角图标与键盘背景；卸载时自动还原默认状态。
