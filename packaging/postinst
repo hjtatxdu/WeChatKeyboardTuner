@@ -1,32 +1,21 @@
 #!/bin/sh
 set -e
 # common.sh 由 build-deb.sh 内联
+# 注意：不要在 maintainer script 中调用 uicache / ldid -S 整包伪签，
+# 否则在 Dopamine + Sileo 上会阻塞图标缓存刷新导致安装进度条卡死。
 
-APP="/Applications/WeChatKeyboardTuner.app"
-[ -d "$APP" ] || APP="/var/jb/Applications/WeChatKeyboardTuner.app"
+APP="/var/jb/Applications/WeChatKeyboardTuner.app"
+[ -d "$APP" ] || APP="/Applications/WeChatKeyboardTuner.app"
 BINNAME="$(defaults read "$APP/Info" CFBundleExecutable 2>/dev/null || printf 'WeChatKeyboardTuner')"
 BIN="$APP/$BINNAME"
 
-# 以 root 身份运行 App，使其能够读写 wxkb_plugin.appex
+# 仅主可执行文件需要 setuid root，用于读写 wxkb_plugin.appex
 if [ -f "$BIN" ]; then
     chown root:wheel "$BIN" || true
     chmod 4755 "$BIN" || true
 fi
-chown -R root:wheel "$APP" 2>/dev/null || true
 
-for ldid in /var/jb/usr/bin/ldid /usr/bin/ldid; do
-    if [ -x "$ldid" ]; then
-        "$ldid" -S "$APP" >/dev/null 2>&1 || true
-        break
-    fi
-done
-for uicache in /var/jb/usr/bin/uicache /usr/bin/uicache; do
-    if [ -x "$uicache" ]; then
-        "$uicache" -p "$APP" >/dev/null 2>&1 || true
-        break
-    fi
-done
-
+# 首次安装时备份微信输入法原始 ini 与图片资源
 if PLUGIN="$(find_plugin_dir)"; then
     backup_originals "$PLUGIN"
 fi
