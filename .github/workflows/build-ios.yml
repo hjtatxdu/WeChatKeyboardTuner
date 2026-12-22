@@ -33,7 +33,7 @@ jobs:
           test -n "$APP" || { echo "未找到编译产物 .app" >&2; exit 1; }
           ldid -S "$APP"
           mkdir -p Payload
-          cp -R "$APP" Payload/
+          cp -R "$APP" Payload/WeChatKeyboardTuner.app
           zip -qry "微信键盘调整.ipa" Payload
           ls -lh "微信键盘调整.ipa"
 
