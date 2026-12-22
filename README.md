@@ -1,0 +1,71 @@
+# 微信键盘调整（iOS 16.2 / Dopamine rootless）
+
+针对 iOS 微信输入法 `wxkb.app/PlugIns/wxkb_plugin.appex` 的本地配置工具，以 **App + deb 包** 形式交付，卸载时按备份清单自动还原微信输入法默认状态。
+
+**v1.1.0 已依据真机 12 个 ini 样本完成字段校准**，不再是占位映射。
+
+## 已校准的真实字段
+
+| 功能 | 真实位置与格式 | 示例 |
+|---|---|---|
+| 长按 / 上滑快捷短语 | `[KEY_xxx]` 下的 `UPINPUT=`；`t9_number.ini` 数字键盘已用于存长短语 | `UPINPUT=手机：13924567592` |
+| 深浅色配色 | `style.ini` 的 `[STYLE_NORMAL]` / `[STYLE_GRAY]` 等，值为 `浅色值,深色值`，色值 `#RRGGBB` 或 `#RRGGBBAA` | `BG=#FFFFFF,#BBBBBB66` |
+| 左上角图标 | 直接覆盖 appex 内的透明 logo 图片文件（ini 无图标字段） | `icon_*logo*.png` |
+| 键盘背景 | 直接覆盖 appex 内 `Background_Files/` 或背景图片资源 | `Background_Files/*.png` |
+
+`INIDocument` 只改写命中的 key，其余行、顺序与注释原样保留，避免破坏 wxkb 私有格式；`UPINPUT` 含英文逗号或单引号时自动加单引号包裹（与样本 `[',',]` 格式一致）。
+
+## 功能
+
+1. **长按快捷短语**：在 `t9_number.ini` / `t26_pinyin.ini` / `t9_pinyin.ini` / `t26_en.ini` 中按目标键盘和按键增删、修改 `UPINPUT`；可一键读取当前 ini 中已有的全部短语再编辑。
+2. **深浅色配色**：8 套推荐配色（微信原绿、极夜墨黑、冰川蓝、樱花粉、暮光紫、暖阳橙、奶油米白、液态玻璃），浅色/深色分别微调普通键背景与按下、功能键背景与按下、强调色、文字色与次级文字色，并可调节深色键透明度（默认 `66` ≈ 40%，透出壁纸）。
+3. **左上角图标**：扫描 appex 内现有图片资源供选择要覆盖的目标文件，支持相册选图或 4 张内置常用图标，自动居中裁切为 180×180 并按目标扩展名输出。
+4. **键盘背景**：扫描 `Background_Files` 等资源供选择目标文件，支持相册选图或 4 张内置背景，等比缩放长边至 2048px。
+
+**卸载还原**：`preinst` / `postinst` 首次安装时把全部 `*.ini` 与图片资源备份到 `/var/mobile/Library/WeChatKeyboardTuner/backup` 并生成 `filelist.txt`；`postrm` 在 `dpkg -r` 时按清单逐项拷回，长按短语 `UPINPUT` 因此会恢复为安装前默认状态。App 内也提供「还原默认」按钮。
+
+## 构建（macOS + Xcode 14.2+）
+
+```bash
+brew install xcodegen dpkg
+cd WeChatKeyboardTuner
+xcodegen generate
+xcodebuild -project WeChatKeyboardTuner.xcodeproj -scheme WeChatKeyboardTuner \
+  -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+  CODE_SIGNING_ALLOWED=NO build
+./packaging/build-deb.sh build/Release-iphoneos/WeChatKeyboardTuner.app
+```
+
+`build-deb.sh` 会生成 `com.wxkb.tuner_1.1.0_iphoneos-arm64.deb`，其中 `postinst` 会把 App 可执行文件设为 `root:wheel` + `4755`（setuid root），使其获得修改 wxkb 目录的权限。App 内置素材位于 `App/BuiltinAssets/`，由 XcodeGen 作为资源打包进 App。
+
+### 云端一键构建（无需 Mac）
+
+仓库已附带 `.github/workflows/build-ios.yml`：把本目录推送到 GitHub 仓库后，在 Actions 页运行 **Build 微信键盘调整 IPA**（或 push 到 main/master 自动触发），macOS runner 会同时产出两个制品：
+
+- `WeChatKeyboardTuner-ipa` → `微信键盘调整.ipa`（已用 `ldid -S` 伪签，可在越狱设备安装）
+- `WeChatKeyboardTuner-deb` → `com.wxkb.tuner_1.1.0_iphoneos-arm64.deb`（setuid root，实际生效用）
+
+> 注意：普通 IPA 受 iOS 沙盒限制，无法读写 `wxkb_plugin.appex`；要让四个功能生效必须安装上面的 deb 包（IPA 仅作为应用本体分发）。
+
+### 安装与卸载（越狱 iPhone）
+
+```bash
+sudo dpkg -i com.wxkb.tuner_1.1.0_iphoneos-arm64.deb
+sudo uicache -p
+# 卸载（自动还原默认状态）
+sudo dpkg -r com.wxkb.tuner
+```
+
+## 使用提示
+
+- 进入 App 后先到「状态」页确认已定位 `wxkb_plugin.appex` 且「原始备份：已就绪」。
+- 改短语前建议先点「从当前 ini 读取已有短语」，这样是在真实当前值上增删，删除时可对照恢复。
+- 改 26 键字母的 `UPINPUT` 会覆盖原有的上滑数字/符号输入；常用短语推荐放在 `t9_number.ini` 的数字键上（与样本中已配置的手机号、邮箱用法一致）。
+- 图标与背景需先选定「覆盖目标文件」，若列表里没有正确目标，可在「手动输入相对路径」里填 Filza 中看到的实际文件名。
+- 每次点「应用修改」后会伪签 appex 并重启 `wxkb` 进程；若键盘未生效，可手动在 Filza 中确认 `ldid` 与 `killall` 可用，或注销一次。
+
+## 风险提示
+
+- 非腾讯官方软件，修改第三方输入法 Bundle 内文件可能触发代码签名校验或导致键盘崩溃；请先确认已备份。
+- 微信输入法升级后 ini 结构与资源命名可能变化，需要重新校准或还原。
+- 仅适用于已越狱（Dopamine / rootless）且 iOS 16.2 及以上的设备。

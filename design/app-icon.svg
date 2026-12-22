@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2AD17A"/>
+      <stop offset="55%" stop-color="#07C160"/>
+      <stop offset="100%" stop-color="#049B4C"/>
+    </linearGradient>
+    <linearGradient id="tray" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#EFF7F2"/>
+    </linearGradient>
+    <linearGradient id="badge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1C2B24"/>
+      <stop offset="100%" stop-color="#0E1813"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#034B26" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+
+  <!-- 全出血背景，圆角由 iOS 系统裁切 -->
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <path d="M0 0 H1024 V340 C760 430 300 470 0 360 Z" fill="#FFFFFF" opacity="0.08"/>
+
+  <!-- 键盘托盘 -->
+  <g filter="url(#shadow)">
+    <rect x="152" y="250" width="720" height="500" rx="76" fill="url(#tray)"/>
+  </g>
+
+  <!-- 键帽：第 1 行 -->
+  <g fill="#D9E7DE">
+    <rect x="212" y="316" width="176" height="112" rx="28"/>
+    <rect x="424" y="316" width="176" height="112" rx="28"/>
+    <rect x="636" y="316" width="176" height="112" rx="28"/>
+  </g>
+  <!-- 键帽：第 2 行（中间键为强调色） -->
+  <rect x="212" y="460" width="176" height="112" rx="28" fill="#D9E7DE"/>
+  <rect x="424" y="460" width="176" height="112" rx="28" fill="#07C160"/>
+  <rect x="636" y="460" width="176" height="112" rx="28" fill="#D9E7DE"/>
+  <!-- 键帽：第 3 行 -->
+  <rect x="212" y="604" width="132" height="112" rx="28" fill="#D9E7DE"/>
+  <rect x="376" y="604" width="272" height="112" rx="28" fill="#D9E7DE"/>
+  <rect x="680" y="604" width="132" height="112" rx="28" fill="#D9E7DE"/>
+
+  <!-- 键面细节：强调键上的小滑块，呼应「调整」 -->
+  <rect x="458" y="512" width="108" height="8" rx="4" fill="#FFFFFF" opacity="0.55"/>
+  <circle cx="524" cy="516" r="18" fill="#FFFFFF"/>
+
+  <!-- 右下角调节徽章 -->
+  <circle cx="792" cy="754" r="128" fill="url(#badge)" stroke="#FFFFFF" stroke-width="14"/>
+  <g stroke="#FFFFFF" stroke-width="14" stroke-linecap="round">
+    <line x1="726" y1="714" x2="858" y2="714"/>
+    <line x1="726" y1="754" x2="858" y2="754"/>
+    <line x1="726" y1="794" x2="858" y2="794"/>
+  </g>
+  <g fill="#07C160" stroke="#FFFFFF" stroke-width="8">
+    <circle cx="804" cy="714" r="20"/>
+    <circle cx="760" cy="754" r="20"/>
+    <circle cx="828" cy="794" r="20"/>
+  </g>
+</svg>

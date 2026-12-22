@@ -1,0 +1,26 @@
+#!/bin/sh
+# 卸载时按备份清单自动还原微信输入法默认 ini（含长按短语 UPINPUT）、配色与图片资源
+set -e
+# common.sh 由 build-deb.sh 内联
+
+if PLUGIN="$(find_plugin_dir)" && [ -d "$BACKUP_DIR" ]; then
+    LIST="$BACKUP_DIR/filelist.txt"
+    if [ -f "$LIST" ]; then
+        while IFS= read -r rel; do
+            [ -z "$rel" ] && continue
+            src="$BACKUP_DIR/$rel"
+            dst="$PLUGIN/$rel"
+            [ -f "$src" ] || continue
+            mkdir -p "$(dirname "$dst")"
+            cp -p "$src" "$dst"
+        done < "$LIST"
+    fi
+    # 清除本工具新增的临时文件
+    rm -f "$PLUGIN"/wxkb_tuner_*.png "$PLUGIN"/pending_*.png 2>/dev/null || true
+    resign_plugin "$PLUGIN"
+    restart_keyboard
+fi
+
+# 清理备份与配置
+rm -rf /var/mobile/Library/WeChatKeyboardTuner
+exit 0

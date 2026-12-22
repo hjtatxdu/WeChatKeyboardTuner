@@ -1,0 +1,57 @@
+name: Build 微信键盘调整 IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen and ldid
+        run: brew install xcodegen ldid
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned app
+        run: |
+          xcodebuild -project WeChatKeyboardTuner.xcodeproj \
+            -scheme WeChatKeyboardTuner \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Pseudo-sign and package IPA
+        run: |
+          APP="$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -print -quit)"
+          test -n "$APP" || { echo "未找到编译产物 .app" >&2; exit 1; }
+          ldid -S "$APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry "微信键盘调整.ipa" Payload
+          ls -lh "微信键盘调整.ipa"
+
+      - name: Package deb (needed for root access)
+        run: |
+          brew install dpkg
+          APP="$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -print -quit)"
+          ./packaging/build-deb.sh "$APP"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WeChatKeyboardTuner-ipa
+          path: 微信键盘调整.ipa
+          if-no-files-found: error
+
+      - name: Upload deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WeChatKeyboardTuner-deb
+          path: com.wxkb.tuner_*.deb
+          if-no-files-found: error

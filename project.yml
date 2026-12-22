@@ -1,0 +1,29 @@
+name: WeChatKeyboardTuner
+options:
+  bundleIdPrefix: com.wxkb.tuner
+  deploymentTarget:
+    iOS: "16.2"
+  xcodeVersion: "14.2"
+  minimumXcodeGenVersion: "2.38.0"
+
+targets:
+  WeChatKeyboardTuner:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.2"
+    sources:
+      - path: App
+    settings:
+      base:
+        PRODUCT_NAME: 微信键盘调整
+        EXECUTABLE_NAME: WeChatKeyboardTuner
+        PRODUCT_BUNDLE_IDENTIFIER: com.wxkb.tuner
+        INFOPLIST_FILE: App/Info.plist
+        CODE_SIGN_ENTITLEMENTS: App/WeChatKeyboardTuner.entitlements
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.7"
+        IPHONEOS_DEPLOYMENT_TARGET: "16.2"
+        ENABLE_HARDENED_RUNTIME: NO
+        SKIP_INSTALL: NO

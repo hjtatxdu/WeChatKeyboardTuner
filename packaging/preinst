@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+# common.sh 由 build-deb.sh 内联
+if PLUGIN="$(find_plugin_dir)"; then
+    backup_originals "$PLUGIN"
+fi
+exit 0
