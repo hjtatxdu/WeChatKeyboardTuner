@@ -67,22 +67,19 @@ struct PhraseEditorView: View {
             }
 
             Section("\(target).ini 已配置 \(visiblePhrases.count) 条") {
-                ForEach($store.config.phrases) { $item in
-                    if item.target == target {
-                        HStack {
-                            Text(item.key)
-                                .font(.system(.body, design: .monospaced, weight: .semibold))
-                                .frame(width: 38, height: 32)
-                                .background(Color(hex: "#E8F7F0"))
-                                .foregroundColor(Color(hex: "#049B4C"))
-                                .cornerRadius(8)
-                            TextField("UPINPUT 短语内容", text: $item.phrase)
-                                .onChange(of: item.phrase) { _ in store.config.save() }
-                        }
+                ForEach(visiblePhrases) { item in
+                    HStack {
+                        Text(item.key)
+                            .font(.system(.body, design: .monospaced, weight: .semibold))
+                            .frame(width: 38, height: 32)
+                            .background(Color(hex: "#E8F7F0"))
+                            .foregroundColor(Color(hex: "#049B4C"))
+                            .cornerRadius(8)
+                        TextField("UPINPUT 短语内容", text: binding(for: item.id))
                     }
                 }
                 .onDelete { offsets in
-                    let ids = visiblePhrases[offsets].map(\.id)
+                    let ids = offsets.map { visiblePhrases[$0].id }
                     store.config.phrases.removeAll { ids.contains($0.id) }
                     store.config.save()
                 }
@@ -99,5 +96,16 @@ struct PhraseEditorView: View {
                     .font(.caption).foregroundColor(.secondary)
             }
         }
+    }
+
+    private func binding(for id: UUID) -> Binding<String> {
+        Binding(
+            get: { store.config.phrases.first(where: { $0.id == id })?.phrase ?? "" },
+            set: { value in
+                guard let idx = store.config.phrases.firstIndex(where: { $0.id == id }) else { return }
+                store.config.phrases[idx].phrase = value
+                store.config.save()
+            }
+        )
     }
 }
