@@ -2,8 +2,15 @@ name: Diagnose Actions
 "on":
   workflow_dispatch:
 jobs:
-  test:
-    runs-on: ubuntu-latest
+  m14:
+    runs-on: macos-14
     steps:
-      - name: Say hi
-        run: echo ACTIONS_OK
+      - run: sw_vers
+  m15:
+    runs-on: macos-15
+    steps:
+      - run: sw_vers
+  mlatest:
+    runs-on: macos-latest
+    steps:
+      - run: sw_vers
