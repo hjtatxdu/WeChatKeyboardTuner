@@ -31,7 +31,7 @@ struct SettingsView: View {
             }
 
             Section("关于") {
-                Text("微信键盘调整 1.1.0 · iOS 16.2+ · 仅用于 Dopamine / rootless 越狱环境。非腾讯官方软件。")
+                Text("微信键盘调整 1.1.1 · iOS 16.2+ · 仅用于 Dopamine / rootless 越狱环境。非腾讯官方软件。")
                     .font(.caption).foregroundColor(.secondary)
             }
         }
