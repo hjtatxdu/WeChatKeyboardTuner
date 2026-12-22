@@ -41,7 +41,7 @@ struct SettingsView: View {
         HStack(alignment: .top) {
             Text(title).foregroundColor(.secondary)
             Spacer()
-            Text(value).multilineTextAlignment(.right).font(.system(.caption, design: .monospaced))
+            Text(value).multilineTextAlignment(.trailing).font(.system(.caption, design: .monospaced))
         }
     }
 }
