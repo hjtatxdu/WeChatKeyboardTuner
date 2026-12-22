@@ -41,7 +41,8 @@ jobs:
         run: |
           brew install dpkg
           APP="$(find build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -print -quit)"
-          ./packaging/build-deb.sh "$APP"
+          chmod +x ./packaging/build-deb.sh
+          bash ./packaging/build-deb.sh "$APP"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
