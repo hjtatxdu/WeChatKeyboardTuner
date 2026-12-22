@@ -78,7 +78,7 @@ enum ImageTools {
     @discardableResult
     static func stage(_ data: Data, name: String) throws -> String {
         let url = KeyboardConfig.documentsDir.appendingPathComponent(name)
-        try data.write(to: url, atomically: true)
+        try data.write(to: url, options: .atomic)
         return name
     }
 
