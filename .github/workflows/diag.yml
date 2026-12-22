@@ -1,5 +1,9 @@
+name: Diagnose Actions
 "on":
-  workflow_dispatch:/nname: Diagnose Actions
-jobs:/n  test:/n    runs-on: ubuntu-latest
-    steps:/n      - name: Say hi
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Say hi
         run: echo ACTIONS_OK
