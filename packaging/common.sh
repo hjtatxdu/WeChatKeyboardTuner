@@ -80,24 +80,24 @@ backup_originals() {
 relax_plugin_permissions() {
     PLUGIN="$1"
     PERM="$BACKUP_DIR/permissions.txt"
-    [ -f "$PERM" ] && return 0
-
-    DIR_MODE="$(stat -f '%Lp' "$PLUGIN" 2>/dev/null || printf '755')"
-    DIR_OWNER="$(stat -f '%Su:%Sg' "$PLUGIN" 2>/dev/null || printf 'mobile:mobile')"
-    FILE_MODE="644"
-    FILE_OWNER="$DIR_OWNER"
-    set -- "$PLUGIN"/*.ini
-    if [ -f "$1" ]; then
-        FILE_MODE="$(stat -f '%Lp' "$1" 2>/dev/null || printf '644')"
-        FILE_OWNER="$(stat -f '%Su:%Sg' "$1" 2>/dev/null || printf 'mobile:mobile')"
+    if [ ! -f "$PERM" ]; then
+        DIR_MODE="$(stat -f '%Lp' "$PLUGIN" 2>/dev/null || printf '755')"
+        DIR_OWNER="$(stat -f '%Su:%Sg' "$PLUGIN" 2>/dev/null || printf 'mobile:mobile')"
+        FILE_MODE="644"
+        FILE_OWNER="$DIR_OWNER"
+        set -- "$PLUGIN"/*.ini
+        if [ -f "$1" ]; then
+            FILE_MODE="$(stat -f '%Lp' "$1" 2>/dev/null || printf '644')"
+            FILE_OWNER="$(stat -f '%Su:%Sg' "$1" 2>/dev/null || printf 'mobile:mobile')"
+        fi
+        printf 'DIR|%s|%s\nFILE|%s|%s\n' "$DIR_MODE" "$DIR_OWNER" "$FILE_MODE" "$FILE_OWNER" > "$PERM"
     fi
-    printf 'DIR|%s|%s\nFILE|%s|%s\n' "$DIR_MODE" "$DIR_OWNER" "$FILE_MODE" "$FILE_OWNER" > "$PERM"
 
-    # 每次 chmod 只调用一次，避免逐文件系统调用造成安装卡顿
-    set -- $(plugin_dirs "$PLUGIN")
-    [ "$#" -gt 0 ] && chmod 0777 "$@" 2>/dev/null || true
-    set -- $(plugin_files "$PLUGIN")
-    [ "$#" -gt 0 ] && chmod 0666 "$@" 2>/dev/null || true
+    # 每次安装/升级都重新放宽：微信输入法升级会重置 appex 权限，
+    # 旧版只在 PERM 不存在时执行一次，导致升级后 App 无写入权限。
+    # 用两次 find -exec + 批量处理，覆盖全部深层子目录，耗时约 1 秒。
+    find "$PLUGIN" -type d -exec chmod 0777 {} + 2>/dev/null || true
+    find "$PLUGIN" -type f ! -perm -0111 -exec chmod 0666 {} + 2>/dev/null || true
 }
 
 # 按 permissions.txt 还原 appex 权限与属主（兼容旧版逐行清单与新模板）

@@ -2,6 +2,8 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject var store: TunerStore
+    @State private var showingFullDiagnostics = false
+    @State private var fullDiagnosticsText = ""
 
     var body: some View {
         List {
@@ -21,6 +23,11 @@ struct SettingsView: View {
                     statusRow("当前普通键 BG", value: RootFileManager.currentNormalKeyBG(in: dir) ?? "未读取")
                     Button("强制重启微信输入法进程") { store.forceRestartKeyboard() }
                         .buttonStyle(.bordered)
+                    Button("一键诊断（配色 / 进程 / 图片）") {
+                        fullDiagnosticsText = RootFileManager.fullDiagnosticReport(in: dir)
+                        showingFullDiagnostics = true
+                    }
+                    .buttonStyle(.bordered)
                     Text("若配色或图标仍未变化，请完全关闭正在输入的 App（从后台划掉）再重新打开键盘。iOS 键盘扩展由宿主 App 托管，进程重启后需要重新拉起。")
                         .font(.caption).foregroundColor(.secondary)
                 }
@@ -40,8 +47,24 @@ struct SettingsView: View {
             }
 
             Section("关于") {
-                Text("微信键盘调整 1.1.9 · iOS 16.2+ · 仅用于 Dopamine / rootless 越狱环境。非腾讯官方软件。")
+                Text("微信键盘调整 1.1.10 · iOS 16.2+ · 仅用于 Dopamine / rootless 越狱环境。非腾讯官方软件。")
                     .font(.caption).foregroundColor(.secondary)
+            }
+        }
+        .sheet(isPresented: $showingFullDiagnostics) {
+            NavigationStack {
+                ScrollView {
+                    Text(fullDiagnosticsText)
+                        .font(.system(.caption2, design: .monospaced))
+                        .textSelection(.enabled)
+                        .padding()
+                }
+                .navigationTitle("一键诊断")
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("完成") { showingFullDiagnostics = false }
+                    }
+                }
             }
         }
     }

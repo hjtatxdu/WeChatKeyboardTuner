@@ -63,7 +63,7 @@ enum RootFileManager {
         var displayName: String { (relativePath as NSString).lastPathComponent }
     }
 
-    private static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "webp"]
+    private static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "webp", "gif", "heic", "tiff", "bmp"]
 
     static func imageAssets(in pluginDir: URL) -> [ImageAssetInfo] {
         let fm = FileManager.default
@@ -106,8 +106,33 @@ enum RootFileManager {
         }
     }
 
+    /// 一键诊断：插件路径、style.ini 生效色值、进程列表、图片资源清单（不写任何文件）
+    static func fullDiagnosticReport(in pluginDir: URL) -> String {
+        var out = "插件目录：\(pluginDir.path)\n\n"
+        out += "=== 进程 ===\n" + processReport() + "\n\n"
+        out += "=== style.ini 关键色值 ===\n"
+        let style = pluginDir.appendingPathComponent("style.ini")
+        if let text = try? String(contentsOf: style, encoding: .utf8) {
+            for line in text.split(separator: "\n") {
+                let s = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                if s.hasPrefix("[") || s.hasPrefix("BG=") || s.hasPrefix("HLBG=") ||
+                   s.hasPrefix("TINT=") || s.hasPrefix("STINT=") {
+                    out += s + "\n"
+                }
+            }
+        } else {
+            out += "读取 style.ini 失败\n"
+        }
+        out += "\n=== appex 图片资源（按尺寸排序，前 40） ===\n"
+        for a in backgroundCandidates(in: pluginDir).prefix(40) {
+            let dim = a.pixelSize.map { "\(Int($0.width))x\(Int($0.height))" } ?? "?"
+            out += "\(a.relativePath) · \(a.fileSize / 1024)KB · \(dim)\n"
+        }
+        return out
+    }
+
     /// 批量覆盖目标：背景关键词图片 + 尺寸最大的图片，确保命中真实背景文件
-    static func backgroundBatchTargets(in pluginDir: URL, limit: Int = 16) -> [ImageAssetInfo] {
+    static func backgroundBatchTargets(in pluginDir: URL, limit: Int = 24) -> [ImageAssetInfo] {
         return Array(backgroundCandidates(in: pluginDir).prefix(limit))
     }
 
@@ -341,43 +366,54 @@ enum RootFileManager {
         return String(data: data, encoding: .utf8)
     }
 
-    /// 枚举当前运行的微信输入法相关进程名（主 App 与键盘扩展通常不同名）
-    private static func runningWXKBProcesses() -> [String] {
+    /// 枚举当前运行的微信输入法相关进程（返回 PID 与进程名，用于精确结束）
+    private static func runningWXKBProcesses() -> [(pid: String, comm: String)] {
         let psCandidates = ["/var/jb/usr/bin/ps", "/usr/bin/ps", "/bin/ps"]
         guard let ps = psCandidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }),
               let output = runExecutableOutput(ps, arguments: ["-axo", "pid=,comm=,args="]) else {
             return []
         }
+        let selfPID = String(getpid())
         let selfExec = (Bundle.main.executableURL?.lastPathComponent ?? "")
-        var names = Set<String>()
+        var result: [(String, String)] = []
+        var seen = Set<String>()
         for line in output.split(separator: "\n") {
             let lower = line.lowercased()
             guard lower.contains("wxkb") || lower.contains("wechatkeyboard") else { continue }
             let parts = line.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
-            guard parts.count >= 2 else { continue }
+            guard parts.count >= 2, let pid = Int32(parts[0]) else { continue }
             let comm = parts[1]
-            guard comm != selfExec, !comm.hasPrefix("WeChatKeyboardTuner") else { continue }
-            names.insert(comm)
+            guard parts[0] != selfPID, comm != selfExec,
+                  !comm.hasPrefix("WeChatKeyboardTuner") else { continue }
+            if seen.insert(parts[0]).inserted {
+                result.append((parts[0], comm))
+            }
         }
-        return Array(names)
+        return result
+    }
+
+    /// 供诊断使用：当前 wxkb 相关进程列表
+    static func processReport() -> String {
+        let items = runningWXKBProcesses()
+        return items.isEmpty ? "未检测到 wxkb 进程" : items.map { "PID \($0.pid) \($0.comm)" }.joined(separator: "\n")
     }
 
     /// 重启微信输入法的主进程与键盘扩展进程，让 ini / 图片改动生效。
-    /// 注意：killall 是精确进程名匹配，仅 killall wxkb 无法结束 wxkb_plugin 扩展。
+    /// 直接按 PID kill -9，避免 killall 进程名截断或不匹配导致扩展常驻内存。
     static func restartKeyboard() {
-        let killalls = [
-            "/var/jb/usr/bin/killall", "/usr/bin/killall", "/bin/killall"
-        ]
-        guard let killall = killalls.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+        let killers = ["/var/jb/usr/bin/kill", "/usr/bin/kill", "/bin/kill"]
+        guard let killer = killers.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
             return
         }
-        var targets = runningWXKBProcesses()
-        if targets.isEmpty {
-            // ps 不可用时覆盖常见进程名
-            targets = ["wxkb", "wxkb_plugin", "WeChatKeyboard", "wxkbExtension"]
+        for proc in runningWXKBProcesses() {
+            _ = runExecutable(killer, arguments: ["-9", proc.pid])
         }
-        for name in targets {
-            _ = runExecutable(killall, arguments: ["-9", name])
+        // 兜底：ps 不可用或进程名匹配时补一次 killall
+        let killalls = ["/var/jb/usr/bin/killall", "/usr/bin/killall", "/bin/killall"]
+        if let killall = killalls.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
+            for name in ["wxkb", "wxkb_plugin", "WeChatKeyboard"] {
+                _ = runExecutable(killall, arguments: ["-9", name])
+            }
         }
     }
 }
