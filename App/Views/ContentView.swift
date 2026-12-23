@@ -5,22 +5,23 @@ struct ContentView: View {
     @State private var showingRestoreAlert = false
     @State private var showingDiagnostics = false
     @State private var diagnosticsText = ""
+    @State private var tabSelection = 0
 
     var body: some View {
         NavigationStack {
-            TabView {
-                PhraseEditorView().tabItem {
+            TabView(selection: $tabSelection) {
+                PhraseEditorView(tabSelection: $tabSelection).tabItem {
                     Label("快捷短语", systemImage: "text.bubble")
-                }
+                }.tag(0)
                 ColorThemeView().tabItem {
                     Label("深浅配色", systemImage: "palette")
-                }
+                }.tag(1)
                 ImageAssetView().tabItem {
                     Label("图标与背景", systemImage: "photo.on.rectangle")
-                }
+                }.tag(2)
                 SettingsView().tabItem {
                     Label("状态", systemImage: "gearshape")
-                }
+                }.tag(3)
             }
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
