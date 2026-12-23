@@ -8,6 +8,7 @@ struct ImageAssetView: View {
     @State private var customIconPath = ""
     @State private var customBgPath = ""
     @State private var message = ""
+    @State private var showingAssetList = false
 
     private var assets: [RootFileManager.ImageAssetInfo] {
         guard let dir = store.pluginDir else { return [] }
@@ -51,8 +52,33 @@ struct ImageAssetView: View {
             }
 
             Section {
+                Button("查看 appex 内全部图片资源（\(assets.count) 个）") {
+                    showingAssetList = true
+                }
                 Text("真机样本中，图标与背景并非由 ini 字段指定，而是直接替换 wxkb_plugin.appex 内的图片资源。请在上方选择要覆盖的目标文件，并从相册或内置常用图片中选取；点「应用修改」后写入，卸载 deb 时 postrm 按备份清单自动还原。")
                     .font(.caption).foregroundColor(.secondary)
+            }
+        }
+        .sheet(isPresented: $showingAssetList) {
+            NavigationStack {
+                List {
+                    ForEach(assets) { asset in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(asset.relativePath).font(.caption.monospaced())
+                            Text("\(asset.fileSize / 1024) KB · \(asset.pixelSize.map { "\(Int($0.width))×\(Int($0.height))" } ?? "未知尺寸")")
+                                .font(.caption2).foregroundColor(.secondary)
+                        }
+                    }
+                    if assets.isEmpty {
+                        Text("未扫描到图片").foregroundColor(.secondary)
+                    }
+                }
+                .navigationTitle("appex 图片资源")
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("完成") { showingAssetList = false }
+                    }
+                }
             }
         }
     }
@@ -69,6 +95,37 @@ struct ImageAssetView: View {
         tip: String
     ) -> some View {
         Section(title) {
+            if !builtins.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("内置常用图片（点选即用，共 \(builtins.count) 张）")
+                        .font(.caption.weight(.semibold)).foregroundColor(Color(hex: "#047842"))
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(builtins, id: \.self) { name in
+                                Button {
+                                    useBuiltin(name, kind: kind)
+                                } label: {
+                                    VStack(spacing: 4) {
+                                        if let img = ImageTools.loadBuiltin(name) {
+                                            Image(uiImage: img)
+                                                .resizable().scaledToFill()
+                                                .frame(width: 64, height: 64)
+                                                .clipped().cornerRadius(8)
+                                                .overlay(RoundedRectangle(cornerRadius: 8)
+                                                    .stroke(kind == "icon" ? Color(hex: "#07C160") : .quaternary,
+                                                            lineWidth: 1))
+                                        }
+                                        Text(builtinLabel(name))
+                                            .font(.caption2).foregroundColor(.secondary)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+            }
+
             HStack(spacing: 14) {
                 if let img = preview {
                     Image(uiImage: img)
@@ -94,7 +151,7 @@ struct ImageAssetView: View {
             }
 
             if !candidates.isEmpty {
-                Picker("覆盖目标文件", selection: Binding(
+                Picker("覆盖目标文件（\(candidates.count) 个）", selection: Binding(
                     get: { selectedTarget ?? "" },
                     set: { setTarget(kind: kind, path: $0) }
                 )) {
@@ -104,6 +161,9 @@ struct ImageAssetView: View {
                     }
                 }
                 .pickerStyle(.menu)
+            } else {
+                Text("未在 appex 内扫描到图片资源，请在下方手动填写目标相对路径")
+                    .font(.caption).foregroundColor(.orange)
             }
 
             HStack {
@@ -115,32 +175,8 @@ struct ImageAssetView: View {
                     .font(.caption)
             }
 
-            if !builtins.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("内置常用图片（点选即用）").font(.caption).foregroundColor(.secondary)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(builtins, id: \.self) { name in
-                                Button {
-                                    useBuiltin(name, kind: kind)
-                                } label: {
-                                    if let img = ImageTools.loadBuiltin(name) {
-                                        Image(uiImage: img)
-                                            .resizable().scaledToFill()
-                                            .frame(width: 52, height: 52)
-                                            .clipped().cornerRadius(8)
-                                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary))
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                }
-            }
-
             if let target = selectedTarget {
-                Text("将覆盖：\(target)").font(.caption.monospaced()).foregroundColor(.secondary)
+                Text("将覆盖：\(target)").font(.caption.monospaced()).foregroundColor(Color(hex: "#047842"))
             }
             Text(tip).font(.caption).foregroundColor(.secondary)
         }
@@ -151,6 +187,16 @@ struct ImageAssetView: View {
                 stageImage(image, kind: kind)
             }
         }
+    }
+
+    private func builtinLabel(_ name: String) -> String {
+        let map: [String: String] = [
+            "builtin_icon_wechat": "微信绿", "builtin_icon_star": "星标",
+            "builtin_icon_heart": "爱心", "builtin_icon_cat": "猫咪",
+            "builtin_bg_mist": "晨雾", "builtin_bg_night": "夜色",
+            "builtin_bg_sakura": "樱花", "builtin_bg_cream": "奶油"
+        ]
+        return map[name] ?? name
     }
 
     private func setTarget(kind: String, path: String) {
