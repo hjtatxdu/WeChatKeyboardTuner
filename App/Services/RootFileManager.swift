@@ -226,15 +226,18 @@ enum RootFileManager {
 
         var fd = [Int32](repeating: 0, count: 2)
         guard pipe(&fd) == 0 else { return nil }
-        var actions = posix_spawn_file_actions_t()
-        guard posix_spawn_file_actions_init(&actions) == 0 else {
+        let actions = UnsafeMutablePointer<posix_spawn_file_actions_t>.allocate(capacity: 1)
+        defer {
+            posix_spawn_file_actions_destroy(actions)
+            actions.deallocate()
+        }
+        guard posix_spawn_file_actions_init(actions) == 0 else {
             close(fd[0]); close(fd[1]); return nil
         }
-        defer { posix_spawn_file_actions_destroy(&actions) }
-        _ = posix_spawn_file_actions_addclose(&actions, fd[0])
-        _ = posix_spawn_file_actions_adddup2(&actions, fd[1], 1)
-        _ = posix_spawn_file_actions_addclose(&actions, fd[1])
-        guard posix_spawn(&pid, path, &actions, nil, &argv, nil) == 0 else {
+        _ = posix_spawn_file_actions_addclose(actions, fd[0])
+        _ = posix_spawn_file_actions_adddup2(actions, fd[1], 1)
+        _ = posix_spawn_file_actions_addclose(actions, fd[1])
+        guard posix_spawn(&pid, path, actions, nil, &argv, nil) == 0 else {
             close(fd[0]); close(fd[1]); return nil
         }
         close(fd[1])
