@@ -101,35 +101,37 @@ relax_plugin_permissions() {
 }
 
 # 按 permissions.txt 还原 appex 权限与属主（兼容旧版逐行清单与新模板）
+# 注意：iOS /bin/sh 不支持 `< "$(cmd)"` 这种重定向，必须单次遍历解析
 restore_plugin_permissions() {
     PLUGIN="$1"
     PERM="$BACKUP_DIR/permissions.txt"
     [ -f "$PERM" ] || return 0
 
-    FIRST="$(head -n 1 "$PERM")"
-    case "$FIRST" in
-        DIR\|*)
-            IFS='|' read -r _ dmode downer < "$PERM"
-            IFS='|' read -r _ fmode fowner < "$(sed -n '2p' "$PERM")"
-            set -- $(plugin_dirs "$PLUGIN")
-            if [ "$#" -gt 0 ]; then
-                chown "$downer" "$@" 2>/dev/null || true
-                chmod "$dmode" "$@" 2>/dev/null || true
-            fi
-            set -- $(plugin_files "$PLUGIN")
-            if [ "$#" -gt 0 ]; then
-                chown "$fowner" "$@" 2>/dev/null || true
-                chmod "$fmode" "$@" 2>/dev/null || true
-            fi
-            ;;
-        *)
-            while IFS='|' read -r rel mode owner; do
-                [ -z "$rel" ] && continue
-                item="$PLUGIN/$rel"
-                [ -e "$item" ] || continue
-                chown "$owner" "$item" 2>/dev/null || true
-                chmod "$mode" "$item" 2>/dev/null || true
-            done < "$PERM"
-            ;;
-    esac
+    dmode=""; downer=""; fmode=""; fowner=""; is_template=0
+    while IFS='|' read -r rel mode owner; do
+        [ -z "$rel" ] && continue
+        if [ "$rel" = "DIR" ] || [ "$rel" = "FILE" ]; then
+            is_template=1
+            if [ "$rel" = "DIR" ]; then dmode="$mode"; downer="$owner"; fi
+            if [ "$rel" = "FILE" ]; then fmode="$mode"; fowner="$owner"; fi
+            continue
+        fi
+        # 旧版逐行清单：rel|mode|owner
+        item="$PLUGIN/$rel"
+        [ -e "$item" ] || continue
+        chown "$owner" "$item" 2>/dev/null || true
+        chmod "$mode" "$item" 2>/dev/null || true
+    done < "$PERM"
+
+    [ "$is_template" -eq 1 ] || return 0
+    set -- $(plugin_dirs "$PLUGIN")
+    if [ "$#" -gt 0 ]; then
+        [ -n "$downer" ] && chown "$downer" "$@" 2>/dev/null || true
+        [ -n "$dmode" ] && chmod "$dmode" "$@" 2>/dev/null || true
+    fi
+    set -- $(plugin_files "$PLUGIN")
+    if [ "$#" -gt 0 ]; then
+        [ -n "$fowner" ] && chown "$fowner" "$@" 2>/dev/null || true
+        [ -n "$fmode" ] && chmod "$fmode" "$@" 2>/dev/null || true
+    fi
 }

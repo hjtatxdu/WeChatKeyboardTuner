@@ -1,6 +1,7 @@
 #!/bin/sh
-# 卸载时按备份清单自动还原微信输入法默认 ini（含长按短语 UPINPUT）、配色与图片资源
-set -e
+# 卸载 / 升级时按备份清单还原微信输入法默认 ini（含长按短语 UPINPUT）、配色与图片资源
+# 必须全程容错：postrm 一旦返回非零会导致 dpkg 卡在半安装状态，阻断后续升级。
+set +e
 # common.sh 由 build-deb.sh 内联
 
 if PLUGIN="$(find_plugin_dir)" && [ -d "$BACKUP_DIR" ]; then
@@ -11,8 +12,8 @@ if PLUGIN="$(find_plugin_dir)" && [ -d "$BACKUP_DIR" ]; then
             src="$BACKUP_DIR/$rel"
             dst="$PLUGIN/$rel"
             [ -f "$src" ] || continue
-            mkdir -p "$(dirname "$dst")"
-            cp -p "$src" "$dst"
+            mkdir -p "$(dirname "$dst")" 2>/dev/null || true
+            cp -p "$src" "$dst" 2>/dev/null || cp "$src" "$dst" 2>/dev/null || true
         done < "$LIST"
     fi
     # 清除本工具新增的临时文件
@@ -23,5 +24,5 @@ if PLUGIN="$(find_plugin_dir)" && [ -d "$BACKUP_DIR" ]; then
 fi
 
 # 清理备份与配置
-rm -rf /var/mobile/Library/WeChatKeyboardTuner
+rm -rf /var/mobile/Library/WeChatKeyboardTuner 2>/dev/null || true
 exit 0
