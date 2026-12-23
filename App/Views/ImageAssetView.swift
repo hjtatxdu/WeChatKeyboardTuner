@@ -100,7 +100,8 @@ struct ImageAssetView: View {
                                         .frame(width: 64, height: 64)
                                         .clipped().cornerRadius(8)
                                         .overlay(RoundedRectangle(cornerRadius: 8)
-                                            .stroke(kind == "icon" ? Color(hex: "#07C160") : .quaternary,
+                                            .stroke(kind == "icon" ? Color(hex: "#07C160")
+                                                                  : Color.primary.opacity(0.15),
                                                     lineWidth: 1))
                                 }
                                 Text(builtinLabel(name))
