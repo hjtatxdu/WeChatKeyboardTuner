@@ -1,5 +1,7 @@
 #!/bin/sh
 # 定位 wxkb_plugin.appex 与备份目录（rootless / rootful 兼容）
+# 说明：维护脚本必须尽量轻量，Sileo 进度条末尾会同步等待 postinst 返回；
+# 因此不逐文件 cp/stat/chmod，全部改为批量操作，图片由 App 覆盖前增量备份。
 BACKUP_DIR="/var/mobile/Library/WeChatKeyboardTuner/backup"
 
 find_plugin_dir() {
@@ -16,6 +18,25 @@ find_plugin_dir() {
     return 1
 }
 
+# 批量收集 appex 内可写资源路径（ini 与图片），一次 glob 展开
+plugin_files() {
+    PLUGIN="$1"
+    set -- "$PLUGIN"/*.ini "$PLUGIN"/*.png "$PLUGIN"/*.jpg \
+           "$PLUGIN"/*.jpeg "$PLUGIN"/*.webp \
+           "$PLUGIN"/Background_Files/* "$PLUGIN"/Background_Files/*/*.png
+    for item in "$@"; do
+        [ -f "$item" ] && printf '%s\n' "$item"
+    done
+}
+
+plugin_dirs() {
+    PLUGIN="$1"
+    set -- "$PLUGIN" "$PLUGIN"/Background_Files "$PLUGIN"/Background_Files/*
+    for item in "$@"; do
+        [ -d "$item" ] && printf '%s\n' "$item"
+    done
+}
+
 resign_plugin() {
     for ldid in /var/jb/usr/bin/ldid /usr/bin/ldid; do
         if [ -x "$ldid" ]; then
@@ -26,90 +47,89 @@ resign_plugin() {
 }
 
 restart_keyboard() {
-    for killall in /var/jb/usr/bin/killall /usr/bin/killall; do
+    for killall in /var/jb/usr/bin/killall /usr/bin/killall /bin/killall; do
         if [ -x "$killall" ]; then
-            "$killall" wxkb >/dev/null 2>&1 || true
+            "$killall" -9 wxkb >/dev/null 2>&1 || true
+            "$killall" -9 wxkb_plugin >/dev/null 2>&1 || true
+            "$killall" -9 WeChatKeyboard >/dev/null 2>&1 || true
             return 0
         fi
     done
 }
 
-# 首次安装时备份全部 ini 与图片资源，并生成 filelist.txt 供卸载时精确还原
+# 仅备份体积很小的 ini（12 个文件，合计 < 20KB）；图片由 App 覆盖前增量备份
 backup_originals() {
     PLUGIN="$1"
     mkdir -p "$BACKUP_DIR" || return 1
     LIST="$BACKUP_DIR/filelist.txt"
     [ -f "$LIST" ] && return 0
 
-    TMPLIST="$LIST.tmp"
-    : > "$TMPLIST" || return 1
-
-    for ini in "$PLUGIN"/*.ini; do
-        [ -f "$ini" ] || continue
-        name="$(basename "$ini")"
-        mkdir -p "$BACKUP_DIR"
-        cp -p "$ini" "$BACKUP_DIR/$name"
-        echo "$name" >> "$TMPLIST"
-    done
-
-    for img in "$PLUGIN"/*.png "$PLUGIN"/*.jpg "$PLUGIN"/*.jpeg "$PLUGIN"/*.webp; do
-        [ -f "$img" ] || continue
-        name="$(basename "$img")"
-        cp -p "$img" "$BACKUP_DIR/$name"
-        echo "$name" >> "$TMPLIST"
-    done
-
-    if [ -d "$PLUGIN/Background_Files" ]; then
-        mkdir -p "$BACKUP_DIR/Background_Files"
-        for img in "$PLUGIN/Background_Files"/*; do
-            [ -f "$img" ] || continue
-            name="$(basename "$img")"
-            cp -p "$img" "$BACKUP_DIR/Background_Files/$name"
-            echo "Background_Files/$name" >> "$TMPLIST"
-        done
+    set -- "$PLUGIN"/*.ini
+    if [ -f "$1" ]; then
+        cp -p "$@" "$BACKUP_DIR/" || return 1
+        for ini in "$@"; do
+            basename "$ini"
+        done > "$LIST"
+    else
+        : > "$LIST"
     fi
-
-    mv "$TMPLIST" "$LIST"
     touch "$BACKUP_DIR/.backup_done"
 }
 
-# 记录并放宽 appex 内目录/文件权限，使未提权的 App 进程也能原子写入 ini 与图片
+# 批量放宽 appex 目录与资源权限，记录权限模板供卸载还原
 relax_plugin_permissions() {
     PLUGIN="$1"
     PERM="$BACKUP_DIR/permissions.txt"
     [ -f "$PERM" ] && return 0
 
-    TMPPERM="$PERM.tmp"
-    : > "$TMPPERM" || return 1
-    for item in "$PLUGIN" "$PLUGIN"/*.ini "$PLUGIN"/*.png "$PLUGIN"/*.jpg \
-                "$PLUGIN"/*.jpeg "$PLUGIN"/*.webp \
-                "$PLUGIN/Background_Files" "$PLUGIN/Background_Files"/*; do
-        [ -e "$item" ] || continue
-        rel="${item#$PLUGIN}"
-        [ -z "$rel" ] && rel="."
-        rel="${rel#/}"
-        mode="$(stat -f '%Lp' "$item" 2>/dev/null || printf '644')"
-        owner="$(stat -f '%Su:%Sg' "$item" 2>/dev/null || printf 'mobile:mobile')"
-        printf '%s|%s|%s\n' "$rel" "$mode" "$owner" >> "$TMPPERM"
-        if [ -d "$item" ]; then
-            chmod 0777 "$item" 2>/dev/null || true
-        else
-            chmod 0666 "$item" 2>/dev/null || true
-        fi
-    done
-    mv "$TMPPERM" "$PERM"
+    DIR_MODE="$(stat -f '%Lp' "$PLUGIN" 2>/dev/null || printf '755')"
+    DIR_OWNER="$(stat -f '%Su:%Sg' "$PLUGIN" 2>/dev/null || printf 'mobile:mobile')"
+    FILE_MODE="644"
+    FILE_OWNER="$DIR_OWNER"
+    set -- "$PLUGIN"/*.ini
+    if [ -f "$1" ]; then
+        FILE_MODE="$(stat -f '%Lp' "$1" 2>/dev/null || printf '644')"
+        FILE_OWNER="$(stat -f '%Su:%Sg' "$1" 2>/dev/null || printf 'mobile:mobile')"
+    fi
+    printf 'DIR|%s|%s\nFILE|%s|%s\n' "$DIR_MODE" "$DIR_OWNER" "$FILE_MODE" "$FILE_OWNER" > "$PERM"
+
+    # 每次 chmod 只调用一次，避免逐文件系统调用造成安装卡顿
+    set -- $(plugin_dirs "$PLUGIN")
+    [ "$#" -gt 0 ] && chmod 0777 "$@" 2>/dev/null || true
+    set -- $(plugin_files "$PLUGIN")
+    [ "$#" -gt 0 ] && chmod 0666 "$@" 2>/dev/null || true
 }
 
-# 按 permissions.txt 还原 appex 原始权限与属主
+# 按 permissions.txt 还原 appex 权限与属主（兼容旧版逐行清单与新模板）
 restore_plugin_permissions() {
     PLUGIN="$1"
     PERM="$BACKUP_DIR/permissions.txt"
     [ -f "$PERM" ] || return 0
-    while IFS='|' read -r rel mode owner; do
-        [ -z "$rel" ] && continue
-        item="$PLUGIN/$rel"
-        [ -e "$item" ] || continue
-        chown "$owner" "$item" 2>/dev/null || true
-        chmod "$mode" "$item" 2>/dev/null || true
-    done < "$PERM"
+
+    FIRST="$(head -n 1 "$PERM")"
+    case "$FIRST" in
+        DIR\|*)
+            IFS='|' read -r _ dmode downer < "$PERM"
+            IFS='|' read -r _ fmode fowner < "$(sed -n '2p' "$PERM")"
+            set -- $(plugin_dirs "$PLUGIN")
+            if [ "$#" -gt 0 ]; then
+                chown "$downer" "$@" 2>/dev/null || true
+                chmod "$dmode" "$@" 2>/dev/null || true
+            fi
+            set -- $(plugin_files "$PLUGIN")
+            if [ "$#" -gt 0 ]; then
+                chown "$fowner" "$@" 2>/dev/null || true
+                chmod "$fmode" "$@" 2>/dev/null || true
+            fi
+            ;;
+        *)
+            while IFS='|' read -r rel mode owner; do
+                [ -z "$rel" ] && continue
+                item="$PLUGIN/$rel"
+                [ -e "$item" ] || continue
+                chown "$owner" "$item" 2>/dev/null || true
+                chmod "$mode" "$item" 2>/dev/null || true
+            done < "$PERM"
+            ;;
+    esac
 }

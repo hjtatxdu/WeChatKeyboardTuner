@@ -24,7 +24,7 @@ if [ -f "$BIN" ]; then
     done
 fi
 
-# 首次安装时备份微信输入法原始 ini 与图片资源，并放宽 appex 权限供 App 写入
+# 首次安装时仅备份原始 ini（图片由 App 覆盖前增量备份），批量放宽 appex 权限供 App 写入
 if PLUGIN="$(find_plugin_dir)"; then
     backup_originals "$PLUGIN"
     relax_plugin_permissions "$PLUGIN"

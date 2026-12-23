@@ -63,12 +63,22 @@ final class TunerStore: ObservableObject {
                                                targetRelativePath: bg.relativePath,
                                                pluginDir: dir)
             }
+            // 所有 ini 与图片都写完后统一重签，避免覆盖图片后签名失效导致资源不加载
+            let signed = RootFileManager.reSignPluginIfNeeded(pluginDir: dir)
             config.save()
             RootFileManager.restartKeyboard()
-            status = "已应用并重启微信输入法"
+            let bg = RootFileManager.currentNormalKeyBG(in: dir) ?? "未读取到"
+            let iconHint = config.customIconTarget?.relativePath ?? "未选"
+            status = "已应用并重启键盘 · BG=\(bg) · 图标目标=\(iconHint) · 伪签\(signed ? "完成" : "跳过")"
         } catch {
             status = "应用失败：\(error.localizedDescription)"
         }
+    }
+
+    /// 手动强制结束全部 wxkb 相关进程（含键盘扩展）
+    func forceRestartKeyboard() {
+        RootFileManager.restartKeyboard()
+        status = "已结束 wxkb 相关进程；请完全关闭当前输入 App 后重新打开键盘"
     }
 
     func restore() {

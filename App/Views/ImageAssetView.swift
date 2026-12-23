@@ -16,11 +16,20 @@ struct ImageAssetView: View {
     }
     private var iconCandidates: [RootFileManager.ImageAssetInfo] {
         let logos = assets.filter(\.isLogoCandidate)
-        return logos.isEmpty ? Array(assets.prefix(60)) : logos
+        let list = logos.isEmpty ? assets : logos
+        // logo 名称优先，其次按尺寸从小到大（左上角图标通常较小）
+        return Array(list.sorted { a, b in
+            let aLogo = a.relativePath.lowercased().contains("logo")
+            let bLogo = b.relativePath.lowercased().contains("logo")
+            if aLogo != bLogo { return aLogo }
+            let aw = a.pixelSize?.width ?? 0, bw = b.pixelSize?.width ?? 0
+            if abs(aw - bw) > 1 { return aw < bw }
+            return a.relativePath < b.relativePath
+        }.prefix(40))
     }
     private var bgCandidates: [RootFileManager.ImageAssetInfo] {
         let bgs = assets.filter(\.isBackgroundCandidate)
-        return bgs.isEmpty ? Array(assets.prefix(60)) : bgs
+        return bgs.isEmpty ? Array(assets.prefix(40)) : Array(bgs.prefix(40))
     }
 
     var body: some View {
@@ -33,7 +42,8 @@ struct ImageAssetView: View {
                 builtins: ImageTools.builtinAssets(kind: "icon"),
                 selectedTarget: store.config.customIconTarget?.relativePath,
                 preview: ImageTools.stagedImage(store.config.pendingIconFile),
-                tip: "居中裁切为 180×180，保留透明通道；从 appex 内选择实际生效的 logo 图片文件覆盖。"
+                pluginDir: store.pluginDir,
+                tip: "居中裁切为 180×180，保留透明通道；点击缩略图或菜单选择左上角真正显示的 logo 文件覆盖。"
             )
 
             assetSection(
@@ -44,6 +54,7 @@ struct ImageAssetView: View {
                 builtins: ImageTools.builtinAssets(kind: "background"),
                 selectedTarget: store.config.customBackgroundTarget?.relativePath,
                 preview: ImageTools.stagedImage(store.config.pendingBackgroundFile),
+                pluginDir: store.pluginDir,
                 tip: "等比缩放长边至 2048px；优先选择 Background_Files 内或名称含 bg/background 的资源覆盖。"
             )
 
@@ -148,6 +159,7 @@ struct ImageAssetView: View {
         builtins: [String],
         selectedTarget: String?,
         preview: UIImage?,
+        pluginDir: URL?,
         tip: String
     ) -> some View {
         Section(title) {
@@ -157,6 +169,8 @@ struct ImageAssetView: View {
             previewRow(kind: kind, preview: preview, pickerItem: pickerItem)
 
             if !candidates.isEmpty {
+                candidateStrip(candidates, selectedTarget: selectedTarget,
+                               pluginDir: pluginDir, kind: kind)
                 Picker("覆盖目标文件（\(candidates.count) 个）", selection: Binding(
                     get: { selectedTarget ?? "" },
                     set: { setTarget(kind: kind, path: $0) }
@@ -195,6 +209,47 @@ struct ImageAssetView: View {
         }
     }
 
+    private func candidateStrip(_ candidates: [RootFileManager.ImageAssetInfo],
+                                selectedTarget: String?,
+                                pluginDir: URL?,
+                                kind: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("点击缩略图指定覆盖目标（显示前 \(min(candidates.count, 16)) 个）")
+                .font(.caption.weight(.semibold)).foregroundColor(Color(hex: "#047842"))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(candidates.prefix(16)) { asset in
+                        Button {
+                            setTarget(kind: kind, path: asset.relativePath)
+                        } label: {
+                            VStack(spacing: 2) {
+                                Group {
+                                    if let dir = pluginDir,
+                                       let img = UIImage(contentsOfFile:
+                                        dir.appendingPathComponent(asset.relativePath).path) {
+                                        Image(uiImage: img).resizable().scaledToFit()
+                                    } else {
+                                        RoundedRectangle(cornerRadius: 6)
+                                            .fill(Color.primary.opacity(0.08))
+                                    }
+                                }
+                                .frame(width: 48, height: 48)
+                                .background(Color(hex: "#F2F2F2"))
+                                .cornerRadius(6)
+                                Text(asset.displayName).font(.caption2).lineLimit(1)
+                                    .frame(width: 76)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .overlay(RoundedRectangle(cornerRadius: 6)
+                            .stroke(selectedTarget == asset.relativePath
+                                    ? Color(hex: "#07C160") : Color.clear, lineWidth: 2))
+                    }
+                }
+            }
+        }
+    }
+
     private func builtinLabel(_ name: String) -> String {
         let map: [String: String] = [
             "builtin_icon_wechat": "微信绿", "builtin_icon_star": "星标",
@@ -221,13 +276,19 @@ struct ImageAssetView: View {
     private func useBuiltin(_ name: String, kind: String) {
         guard let image = ImageTools.loadBuiltin(name) else { return }
         if store.config.customIconTarget == nil && kind == "icon" {
-            setTarget(kind: kind, path: iconCandidates.first?.relativePath ?? "icon_plus_logo@3x.png")
+            let guess = iconCandidates.first(where: { $0.relativePath.lowercased().contains("logo") })
+                ?? iconCandidates.first
+            setTarget(kind: kind, path: guess?.relativePath ?? "icon_plus_logo@3x.png")
         }
         if store.config.customBackgroundTarget == nil && kind == "background" {
-            setTarget(kind: kind, path: bgCandidates.first?.relativePath ?? "Background_Files/background.png")
+            let guess = bgCandidates.first(where: { $0.relativePath.hasPrefix("Background_Files/") })
+                ?? bgCandidates.first
+            setTarget(kind: kind, path: guess?.relativePath ?? "Background_Files/background.png")
         }
         stageImage(image, kind: kind)
-        message = "已选用内置图片 \(name)，点「应用修改」生效"
+        let target = kind == "icon" ? store.config.customIconTarget?.relativePath
+                                    : store.config.customBackgroundTarget?.relativePath
+        message = "已选用内置图片 \(name)，目标：\(target ?? "未指定")；请核对后点「应用修改」"
     }
 
     private func stageImage(_ image: UIImage, kind: String) {

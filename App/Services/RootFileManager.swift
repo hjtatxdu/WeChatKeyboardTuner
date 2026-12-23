@@ -53,10 +53,12 @@ enum RootFileManager {
         var isBackgroundCandidate: Bool {
             relativePath.hasPrefix("Background_Files/") ||
             relativePath.localizedCaseInsensitiveContains("bg") ||
-            relativePath.localizedCaseInsensitiveContains("background")
+            relativePath.localizedCaseInsensitiveContains("background") ||
+            relativePath.localizedCaseInsensitiveContains("skin")
         }
         var isLogoCandidate: Bool {
-            relativePath.localizedCaseInsensitiveContains("logo")
+            let p = relativePath.lowercased()
+            return p.contains("logo") || p.contains("icon") || p.contains("wechat")
         }
         var displayName: String { (relativePath as NSString).lastPathComponent }
     }
@@ -99,12 +101,11 @@ enum RootFileManager {
         let listURL = backupRoot.appendingPathComponent(fileListName)
         guard !fm.fileExists(atPath: marker.path) else { return }
 
+        // 仅预备份体积很小的 ini；图片在 applyAsset 覆盖前逐张增量备份，
+        // 避免首次启动或安装时全量拷贝 appex 资源造成长时间卡顿
         var relativePaths: [String] = []
         for ini in iniFiles(in: pluginDir) {
             relativePaths.append(ini.lastPathComponent)
-        }
-        for asset in imageAssets(in: pluginDir) {
-            relativePaths.append(asset.relativePath)
         }
 
         for rel in relativePaths {
@@ -148,7 +149,19 @@ enum RootFileManager {
         reSignPluginIfNeeded(pluginDir: pluginDir)
     }
 
-    /// 将暂存图片写入 appex 中指定的目标文件
+    /// 将单张图片追加到卸载还原清单（覆盖前增量备份，避免安装时预拷贝全部图片）
+    private static func appendBackupListIfNeeded(_ rel: String) {
+        let listURL = backupRoot.appendingPathComponent(fileListName)
+        guard FileManager.default.fileExists(atPath: listURL.path) else { return }
+        guard let text = try? String(contentsOf: listURL, encoding: .utf8) else { return }
+        let lines = text.split(separator: "\n").map(String.init)
+        guard !lines.contains(rel) else { return }
+        var updated = lines
+        updated.append(rel)
+        try? updated.joined(separator: "\n").write(to: listURL, atomically: true, encoding: .utf8)
+    }
+
+    /// 将暂存图片写入 appex 中指定的目标文件；覆盖前先备份原始文件供卸载还原
     static func applyAsset(stagedFileName: String, targetRelativePath: String,
                            pluginDir: URL) throws {
         let staged = KeyboardConfig.documentsDir.appendingPathComponent(stagedFileName)
@@ -160,6 +173,13 @@ enum RootFileManager {
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
         if FileManager.default.fileExists(atPath: target.path) {
+            let backup = backupRoot.appendingPathComponent(targetRelativePath)
+            try FileManager.default.createDirectory(at: backup.deletingLastPathComponent(),
+                                                    withIntermediateDirectories: true)
+            if !FileManager.default.fileExists(atPath: backup.path) {
+                try FileManager.default.copyItem(at: target, to: backup)
+                appendBackupListIfNeeded(targetRelativePath)
+            }
             try FileManager.default.removeItem(at: target)
         }
         try FileManager.default.copyItem(at: staged, to: target)
@@ -180,22 +200,63 @@ enum RootFileManager {
     }
 
     /// 修改 appex 内文件后尝试伪签，兼容 iOS 16.2 的代码签名校验
-    static func reSignPluginIfNeeded(pluginDir: URL) {
+    @discardableResult
+    static func reSignPluginIfNeeded(pluginDir: URL) -> Bool {
         let ldidCandidates = ["/var/jb/usr/bin/ldid", "/usr/bin/ldid"]
         guard let ldid = ldidCandidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
-            return
+            return false
         }
-        _ = runExecutable(ldid, arguments: ["-S", pluginDir.path])
+        return runExecutable(ldid, arguments: ["-S", pluginDir.path])
     }
 
-    /// 立即重启微信输入法进程，让 ini 改动生效
+    /// 读取 style.ini 当前普通键背景值，用于验证配色是否真正写入
+    static func currentNormalKeyBG(in pluginDir: URL) -> String? {
+        let url = pluginDir.appendingPathComponent("style.ini")
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        return INIDocument(text: text).value(in: "STYLE_NORMAL", key: "BG")
+    }
+
+    /// 枚举当前运行的微信输入法相关进程名（主 App 与键盘扩展通常不同名）
+    private static func runningWXKBProcesses() -> [String] {
+        let psCandidates = ["/var/jb/usr/bin/ps", "/usr/bin/ps", "/bin/ps"]
+        guard let ps = psCandidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }),
+              let fp = popen("\(ps) -axo pid=,comm=,args=", "r") else { return [] }
+        defer { pclose(fp) }
+        var buf = [CChar](repeating: 0, count: 4096)
+        var output = ""
+        while fgets(&buf, Int32(buf.count), fp) != nil {
+            output += String(cString: buf)
+        }
+        let selfExec = (Bundle.main.executableURL?.lastPathComponent ?? "")
+        var names = Set<String>()
+        for line in output.split(separator: "\n") {
+            let lower = line.lowercased()
+            guard lower.contains("wxkb") || lower.contains("wechatkeyboard") else { continue }
+            let parts = line.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+            guard parts.count >= 2 else { continue }
+            let comm = parts[1]
+            guard comm != selfExec, !comm.hasPrefix("WeChatKeyboardTuner") else { continue }
+            names.insert(comm)
+        }
+        return Array(names)
+    }
+
+    /// 重启微信输入法的主进程与键盘扩展进程，让 ini / 图片改动生效。
+    /// 注意：killall 是精确进程名匹配，仅 killall wxkb 无法结束 wxkb_plugin 扩展。
     static func restartKeyboard() {
-        let cmds = [
-            ("/var/jb/usr/bin/killall", ["wxkb"]),
-            ("/usr/bin/killall", ["wxkb"])
+        let killalls = [
+            "/var/jb/usr/bin/killall", "/usr/bin/killall", "/bin/killall"
         ]
-        for (path, args) in cmds where FileManager.default.isExecutableFile(atPath: path) {
-            if runExecutable(path, arguments: args) { break }
+        guard let killall = killalls.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+            return
+        }
+        var targets = runningWXKBProcesses()
+        if targets.isEmpty {
+            // ps 不可用时覆盖常见进程名
+            targets = ["wxkb", "wxkb_plugin", "WeChatKeyboard", "wxkbExtension"]
+        }
+        for name in targets {
+            _ = runExecutable(killall, arguments: ["-9", name])
         }
     }
 }

@@ -16,6 +16,16 @@ struct SettingsView: View {
                 }
             }
 
+            if let dir = store.pluginDir {
+                Section("生效验证") {
+                    statusRow("当前普通键 BG", value: RootFileManager.currentNormalKeyBG(in: dir) ?? "未读取")
+                    Button("强制重启微信输入法进程") { store.forceRestartKeyboard() }
+                        .buttonStyle(.bordered)
+                    Text("若配色或图标仍未变化，请完全关闭正在输入的 App（从后台划掉）再重新打开键盘。iOS 键盘扩展由宿主 App 托管，进程重启后需要重新拉起。")
+                        .font(.caption).foregroundColor(.secondary)
+                }
+            }
+
             Section("真实字段对照（依据真机样本）") {
                 statusRow("长按短语", value: "[KEY_xxx] UPINPUT= (t9_number / t26_pinyin …)")
                 statusRow("深浅配色", value: "style.ini 中 #浅色,#深色 双值")
@@ -31,7 +41,7 @@ struct SettingsView: View {
             }
 
             Section("关于") {
-                Text("微信键盘调整 1.1.4 · iOS 16.2+ · 仅用于 Dopamine / rootless 越狱环境。非腾讯官方软件。")
+                Text("微信键盘调整 1.1.5 · iOS 16.2+ · 仅用于 Dopamine / rootless 越狱环境。非腾讯官方软件。")
                     .font(.caption).foregroundColor(.secondary)
             }
         }

@@ -197,8 +197,7 @@ enum INIStore {
 
             try doc.render().write(to: styleURL, atomically: true, encoding: .utf8)
         }
-
-        RootFileManager.reSignPluginIfNeeded(pluginDir: pluginDir)
+        // 重签统一由 TunerStore.apply() 在所有 ini 与图片写入完成后执行一次
     }
 
     /// 读取当前所有 UPINPUT 快捷短语，供 App 首次进入时显示真实默认值
