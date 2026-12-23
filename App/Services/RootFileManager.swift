@@ -1,6 +1,5 @@
 import Foundation
 import Darwin
-import UIKit
 
 /// 微信输入法安装目录定位与 root 文件操作。
 /// 仅适用于 Dopamine / rootless 越狱环境，App 由 deb 安装并具备 root 权限。
@@ -43,70 +42,7 @@ enum RootFileManager {
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
-    /// appex 内可被替换的图片资源信息
-    struct ImageAssetInfo: Identifiable, Hashable {
-        var id: String { relativePath }
-        let relativePath: String
-        let fileSize: Int
-        let pixelSize: CGSize?
-
-        var isBackgroundCandidate: Bool {
-            relativePath.hasPrefix("Background_Files/") ||
-            relativePath.localizedCaseInsensitiveContains("bg") ||
-            relativePath.localizedCaseInsensitiveContains("background") ||
-            relativePath.localizedCaseInsensitiveContains("skin")
-        }
-        var isLogoCandidate: Bool {
-            let p = relativePath.lowercased()
-            return p.contains("logo") || p.contains("icon") || p.contains("wechat")
-        }
-        var displayName: String { (relativePath as NSString).lastPathComponent }
-    }
-
-    private static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "webp", "gif", "heic", "tiff", "bmp"]
-
-    static func imageAssets(in pluginDir: URL) -> [ImageAssetInfo] {
-        let fm = FileManager.default
-        var result: [ImageAssetInfo] = []
-        // 递归扫描 appex 内图片资源（最多 4 层），避免漏掉 Background_Files 等子目录
-        func scan(_ dir: URL, depth: Int) {
-            guard depth <= 4,
-                  let files = try? fm.contentsOfDirectory(
-                      at: dir, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
-                      options: [.skipsHiddenFiles]
-                  ) else { return }
-            for file in files {
-                let isDir = (try? file.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
-                if isDir {
-                    scan(file, depth: depth + 1)
-                } else if imageExtensions.contains(file.pathExtension.lowercased()) {
-                    let rel = file.path.replacingOccurrences(of: pluginDir.path + "/", with: "")
-                    let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-                    let pixels = UIImage(contentsOfFile: file.path)?.size
-                    result.append(ImageAssetInfo(relativePath: rel, fileSize: size, pixelSize: pixels))
-                }
-            }
-        }
-        scan(pluginDir, depth: 0)
-        return result.sorted { $0.relativePath < $1.relativePath }
-    }
-
-    /// 背景候选：大尺寸图片优先，背景关键词优先，但列出 appex 内全部图片以免漏掉真实背景文件
-    static func backgroundCandidates(in pluginDir: URL) -> [ImageAssetInfo] {
-        func area(_ a: ImageAssetInfo) -> Int {
-            Int((a.pixelSize?.width ?? 0) * (a.pixelSize?.height ?? 0))
-        }
-        return imageAssets(in: pluginDir).sorted { a, b in
-            if a.isBackgroundCandidate != b.isBackgroundCandidate {
-                return a.isBackgroundCandidate
-            }
-            let aa = area(a), ba = area(b)
-            if aa != ba { return aa > ba }
-            return a.relativePath < b.relativePath
-        }
-    }
-
-    /// 一键诊断：插件路径、style.ini 生效色值、进程列表、图片资源清单（不写任何文件）
+    /// 一键诊断：插件路径、style.ini 生效色值、进程列表（纯内存返回，不写任何文件）
     static func fullDiagnosticReport(in pluginDir: URL) -> String {
         var out = "插件目录：\(pluginDir.path)\n\n"
         out += "=== 进程 ===\n" + processReport() + "\n\n"
@@ -123,76 +59,12 @@ enum RootFileManager {
         } else {
             out += "读取 style.ini 失败\n"
         }
-        out += "\n=== appex 图片资源（按尺寸排序，前 40） ===\n"
-        for a in backgroundCandidates(in: pluginDir).prefix(40) {
-            let dim = a.pixelSize.map { "\(Int($0.width))x\(Int($0.height))" } ?? "?"
-            out += "\(a.relativePath) · \(a.fileSize / 1024)KB · \(dim)\n"
-        }
         return out
-    }
-
-    /// 批量覆盖目标：背景关键词图片 + 尺寸最大的图片，确保命中真实背景文件
-    static func backgroundBatchTargets(in pluginDir: URL, limit: Int = 24) -> [ImageAssetInfo] {
-        return Array(backgroundCandidates(in: pluginDir).prefix(limit))
-    }
-
-    /// 应用后回读目标文件信息，确认图片确实写入 appex
-    static func assetWriteInfo(relativePath: String, in pluginDir: URL) -> String? {
-        let url = pluginDir.appendingPathComponent(relativePath)
-        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
-              let size = attrs[.size] as? NSNumber,
-              let date = attrs[.modificationDate] as? Date else { return nil }
-        let tf = DateFormatter()
-        tf.dateFormat = "HH:mm:ss"
-        return "\(relativePath) · \(size.intValue / 1024) KB · \(tf.string(from: date))"
-    }
-
-    /// 诊断报告：列出 appex、主 wxkb.app 及相关容器目录内的图片，便于定位真实背景资源
-    static func diagnosticImageReport(in pluginDir: URL) -> String {
-        let fm = FileManager.default
-        var out = ""
-        func scan(_ dir: URL, label: String, prefix: String, depth: Int, limit: Int) {
-            guard depth <= 3 else { return }
-            let files = (try? fm.contentsOfDirectory(
-                at: dir, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
-                options: [.skipsHiddenFiles]
-            )) ?? []
-            for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-                if out.count > 16000 { return }
-                let isDir = (try? file.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
-                if isDir {
-                    scan(file, label: label, prefix: prefix + file.lastPathComponent + "/",
-                         depth: depth + 1, limit: limit)
-                } else if imageExtensions.contains(file.pathExtension.lowercased()) {
-                    let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-                    let px = UIImage(contentsOfFile: file.path)?.size
-                    let dim = px.map { "\(Int($0.width))x\(Int($0.height))" } ?? "?"
-                    out += "[\(label)] \(prefix)\(file.lastPathComponent) · \(size / 1024)KB · \(dim)\n"
-                }
-            }
-        }
-        scan(pluginDir, label: "appex", prefix: "", depth: 0, limit: 0)
-        let appDir = pluginDir.deletingLastPathComponent().deletingLastPathComponent()
-        if appDir.lastPathComponent == "wxkb.app" {
-            scan(appDir, label: "wxkb.app", prefix: "", depth: 0, limit: 0)
-        }
-        let libDir = URL(fileURLWithPath: "/var/mobile/Library")
-        if let entries = try? fm.contentsOfDirectory(atPath: libDir.path) {
-            for name in entries where name.lowercased().contains("wxkb")
-                                     || name.lowercased().contains("wechatkeyboard") {
-                let dir = libDir.appendingPathComponent(name)
-                var isDir: ObjCBool = false
-                if fm.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue {
-                    scan(dir, label: "Library/\(name)", prefix: "", depth: 0, limit: 0)
-                }
-            }
-        }
-        return out.isEmpty ? "未扫描到任何图片资源" : out
     }
 
     static var isRoot: Bool { getuid() == 0 }
 
-    /// 首次备份原始 ini / 图片资源（只备份一次，不覆盖），并生成 filelist.txt
+    /// 首次备份原始 ini（只备份一次，不覆盖），并生成 filelist.txt
     static func ensureBackup(pluginDir: URL) throws {
         let fm = FileManager.default
         try? fm.createDirectory(at: backupRoot, withIntermediateDirectories: true)
@@ -202,8 +74,7 @@ enum RootFileManager {
         // 旧版本安装的 backup 目录可能属主为 root；写入失败也不能阻断配色与短语应用
         guard (try? fm.createDirectory(at: backupRoot, withIntermediateDirectories: true)) != nil else { return }
 
-        // 仅预备份体积很小的 ini；图片在 applyAsset 覆盖前逐张增量备份，
-        // 避免首次启动或安装时全量拷贝 appex 资源造成长时间卡顿
+        // 仅预备份体积很小的 ini，避免首次启动或安装时全量拷贝 appex 资源造成卡顿
         var relativePaths: [String] = []
         for ini in iniFiles(in: pluginDir) {
             relativePaths.append(ini.lastPathComponent)
@@ -221,7 +92,7 @@ enum RootFileManager {
         try? Data("backup".utf8).write(to: marker)
     }
 
-    /// 按备份清单恢复默认 ini 与图片资源
+    /// 按备份清单恢复默认 ini
     static func restoreFromBackup(pluginDir: URL) throws {
         let fm = FileManager.default
         let listURL = backupRoot.appendingPathComponent(fileListName)
@@ -248,57 +119,6 @@ enum RootFileManager {
             }
         }
         reSignPluginIfNeeded(pluginDir: pluginDir)
-    }
-
-    /// 将单张图片追加到卸载还原清单（覆盖前增量备份，避免安装时预拷贝全部图片）
-    private static func appendBackupListIfNeeded(_ rel: String) {
-        let listURL = backupRoot.appendingPathComponent(fileListName)
-        guard FileManager.default.fileExists(atPath: listURL.path) else { return }
-        guard let text = try? String(contentsOf: listURL, encoding: .utf8) else { return }
-        let lines = text.split(separator: "\n").map(String.init)
-        guard !lines.contains(rel) else { return }
-        var updated = lines
-        updated.append(rel)
-        try? updated.joined(separator: "\n").write(to: listURL, atomically: true, encoding: .utf8)
-    }
-
-    /// 将暂存图片写入 appex 中指定的目标文件；覆盖前先备份原始文件供卸载还原
-    static func applyAsset(stagedFileName: String, targetRelativePath: String,
-                           pluginDir: URL) throws {
-        let staged = KeyboardConfig.documentsDir.appendingPathComponent(stagedFileName)
-        guard let data = try? Data(contentsOf: staged) else {
-            throw NSError(domain: "WeChatKeyboardTuner", code: 405,
-                          userInfo: [NSLocalizedDescriptionKey: "暂存图片不存在"])
-        }
-        try applyImageData(data, targetRelativePath: targetRelativePath, pluginDir: pluginDir)
-    }
-
-    /// 写入图片数据并校验可被系统解码；覆盖前逐张增量备份供卸载还原
-    static func applyImageData(_ data: Data, targetRelativePath: String,
-                               pluginDir: URL) throws {
-        guard UIImage(data: data) != nil else {
-            throw NSError(domain: "WeChatKeyboardTuner", code: 406,
-                          userInfo: [NSLocalizedDescriptionKey: "图片数据无法解码（\(targetRelativePath)）"])
-        }
-        let target = pluginDir.appendingPathComponent(targetRelativePath)
-        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(),
-                                                withIntermediateDirectories: true)
-        if FileManager.default.fileExists(atPath: target.path) {
-            // 增量备份失败不应阻断应用流程（例如旧版本安装的 backup 目录属主仍为 root）
-            let backup = backupRoot.appendingPathComponent(targetRelativePath)
-            if (try? FileManager.default.createDirectory(at: backup.deletingLastPathComponent(),
-                                                         withIntermediateDirectories: true)) != nil,
-               !FileManager.default.fileExists(atPath: backup.path),
-               (try? FileManager.default.copyItem(at: target, to: backup)) != nil {
-                appendBackupListIfNeeded(targetRelativePath)
-            }
-            try FileManager.default.removeItem(at: target)
-        }
-        try data.write(to: target, options: .atomic)
-        guard UIImage(contentsOfFile: target.path) != nil else {
-            throw NSError(domain: "WeChatKeyboardTuner", code: 407,
-                          userInfo: [NSLocalizedDescriptionKey: "写入后校验失败（\(targetRelativePath)）"])
-        }
     }
 
     /// iOS Foundation 不提供 Process，使用 POSIX posix_spawn 调用越狱工具

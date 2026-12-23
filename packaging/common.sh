@@ -1,7 +1,7 @@
 #!/bin/sh
 # 定位 wxkb_plugin.appex 与备份目录（rootless / rootful 兼容）
 # 说明：维护脚本必须尽量轻量，Sileo 进度条末尾会同步等待 postinst 返回；
-# 因此不逐文件 cp/stat/chmod，全部改为批量操作，图片由 App 覆盖前增量备份。
+# 因此不逐文件 cp/stat/chmod，全部改为批量操作，且只备份 12 个 ini。
 BACKUP_DIR="/var/mobile/Library/WeChatKeyboardTuner/backup"
 
 find_plugin_dir() {
@@ -57,7 +57,7 @@ restart_keyboard() {
     done
 }
 
-# 仅备份体积很小的 ini（12 个文件，合计 < 20KB）；图片由 App 覆盖前增量备份
+# 仅备份体积很小的 ini（12 个文件，合计 < 20KB）
 backup_originals() {
     PLUGIN="$1"
     mkdir -p "$BACKUP_DIR" || return 1

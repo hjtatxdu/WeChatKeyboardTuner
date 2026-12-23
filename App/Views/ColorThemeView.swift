@@ -56,6 +56,9 @@ struct ColorThemeView: View {
                             }
                         }
                         .padding(.vertical, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        // 让整行（含右侧空白与勾选区域）都可点击，而不只是左侧色块
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }

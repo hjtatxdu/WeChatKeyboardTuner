@@ -2,7 +2,6 @@ import SwiftUI
 
 struct PhraseEditorView: View {
     @EnvironmentObject var store: TunerStore
-    @Binding var tabSelection: Int
     @State private var target = "t9_number"
     @State private var newKey = "1"
     @State private var newPhrase = ""
@@ -41,11 +40,6 @@ struct PhraseEditorView: View {
                     ColorThemeView()
                 } label: {
                     Label("深浅配色 · 8 套推荐配色", systemImage: "palette")
-                }
-                NavigationLink {
-                    ImageAssetView()
-                } label: {
-                    Label("图标与背景 · 内置常用图片", systemImage: "photo.on.rectangle")
                 }
             } header: {
                 Text("其他功能入口")

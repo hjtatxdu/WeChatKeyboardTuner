@@ -1,5 +1,5 @@
 #!/bin/sh
-# 卸载 / 升级时按备份清单还原微信输入法默认 ini（含长按短语 UPINPUT）、配色与图片资源
+# 卸载 / 升级时按备份清单还原微信输入法默认 ini（含长按短语 UPINPUT 与配色）
 # 必须全程容错：postrm 一旦返回非零会导致 dpkg 卡在半安装状态，阻断后续升级。
 set +e
 # common.sh 由 build-deb.sh 内联

@@ -10,18 +10,15 @@ struct ContentView: View {
     var body: some View {
         NavigationStack {
             TabView(selection: $tabSelection) {
-                PhraseEditorView(tabSelection: $tabSelection).tabItem {
+                PhraseEditorView().tabItem {
                     Label("快捷短语", systemImage: "text.bubble")
                 }.tag(0)
                 ColorThemeView().tabItem {
                     Label("深浅配色", systemImage: "palette")
                 }.tag(1)
-                ImageAssetView().tabItem {
-                    Label("背景图片", systemImage: "photo.on.rectangle")
-                }.tag(2)
                 SettingsView().tabItem {
                     Label("状态", systemImage: "gearshape")
-                }.tag(3)
+                }.tag(2)
             }
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {

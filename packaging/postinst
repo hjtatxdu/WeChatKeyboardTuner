@@ -4,11 +4,11 @@ set -e
 # 注意：不要在 maintainer script 中调用 uicache / ldid -S 整包伪签，
 # 否则在 Dopamine + Sileo 上会阻塞图标缓存刷新导致安装进度条卡死。
 
-# 清理旧版本遗留的调试日志，不在系统中写入任何无用文件
+# 清理旧版本遗留的调试日志；本脚本不写入任何日志文件
 rm -f "/var/mobile/Library/WeChatKeyboardTuner/install.log" 2>/dev/null || true
 
 mkdir -p "$BACKUP_DIR" 2>/dev/null || true
-# 让 App（mobile 身份）可以写入 backup 目录，避免覆盖图片前增量备份报错中断配色应用
+# 让 App（mobile 身份）可以写入 backup 目录，避免初始化备份报错中断配色应用
 chmod 0777 "$BACKUP_DIR" 2>/dev/null || true
 
 APP="/var/jb/Applications/WeChatKeyboardTuner.app"
@@ -31,7 +31,7 @@ if [ -f "$BIN" ]; then
     done
 fi
 
-# 首次安装时仅备份原始 ini（图片由 App 覆盖前增量备份），批量放宽 appex 权限供 App 写入
+# 首次安装时仅备份原始 ini，批量放宽 appex 权限供 App 写入
 if PLUGIN="$(find_plugin_dir)"; then
     backup_originals "$PLUGIN"
     relax_plugin_permissions "$PLUGIN"
