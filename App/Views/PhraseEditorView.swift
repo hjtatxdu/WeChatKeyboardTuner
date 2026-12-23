@@ -2,11 +2,17 @@ import SwiftUI
 
 struct PhraseEditorView: View {
     @EnvironmentObject var store: TunerStore
+    @Binding var tabSelection: Int
     @State private var target = "t9_number"
     @State private var newKey = "1"
     @State private var newPhrase = ""
 
-    private let targets = ["t9_number", "t26_pinyin", "t9_pinyin", "t26_en"]
+    private let targets: [(id: String, title: String, desc: String)] = [
+        ("t9_number", "数字九宫格", "t9_number.ini"),
+        ("t26_pinyin", "26 键拼音", "t26_pinyin.ini"),
+        ("t9_pinyin", "9 键拼音", "t9_pinyin.ini"),
+        ("t26_en", "26 键英文", "t26_en.ini")
+    ]
 
     private func keys(for target: String) -> [String] {
         switch target {
@@ -26,16 +32,52 @@ struct PhraseEditorView: View {
         store.config.phrases.filter { $0.target == target }
     }
 
+    private let keyColumns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
+
     var body: some View {
         List {
-            Section("目标键盘文件") {
-                Picker("ini 文件", selection: $target) {
-                    ForEach(targets, id: \.self) { Text($0 + ".ini").tag($0) }
+            Section {
+                NavigationLink {
+                    ColorThemeView()
+                } label: {
+                    Label("深浅配色 · 8 套推荐配色", systemImage: "palette")
                 }
-                .pickerStyle(.segmented)
-                .onChange(of: target) { _ in
-                    if !keys(for: target).contains(newKey) {
-                        newKey = keys(for: target).first ?? "1"
+                NavigationLink {
+                    ImageAssetView()
+                } label: {
+                    Label("图标与背景 · 内置常用图片", systemImage: "photo.on.rectangle")
+                }
+            } header: {
+                Text("其他功能入口")
+            }
+
+            Section("目标键盘文件") {
+                LazyVGrid(columns: [
+                    GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)
+                ], spacing: 8) {
+                    ForEach(targets, id: \.id) { item in
+                        Button {
+                            target = item.id
+                            if !keys(for: item.id).contains(newKey) {
+                                newKey = keys(for: item.id).first ?? "1"
+                            }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.title).font(.subheadline.weight(.semibold))
+                                Text(item.desc).font(.caption2.monospaced())
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 8)
+                            .padding(.horizontal, 10)
+                            .background(target == item.id
+                                        ? Color(hex: "#E3F7EC")
+                                        : Color(.secondarySystemBackground))
+                            .overlay(RoundedRectangle(cornerRadius: 8)
+                                .stroke(target == item.id ? Color(hex: "#07C160") : .clear, lineWidth: 1.5))
+                            .cornerRadius(8)
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundColor(target == item.id ? Color(hex: "#047842") : .primary)
                     }
                 }
                 Button("从当前 ini 读取已有短语") { store.loadPhrasesFromINI() }
@@ -43,27 +85,58 @@ struct PhraseEditorView: View {
             }
 
             Section("增加 / 修改短语") {
-                HStack {
-                    Picker("按键", selection: $newKey) {
-                        ForEach(keys(for: target), id: \.self) { Text($0).tag($0) }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("选择按键").font(.caption).foregroundColor(.secondary)
+                        Spacer()
+                        Text("当前：\(newKey)")
+                            .font(.caption.monospaced().weight(.semibold))
+                            .foregroundColor(Color(hex: "#047842"))
                     }
-                    .pickerStyle(.menu)
-                    .frame(width: 88)
-                    TextField("常用短语（如：手机号、地址）", text: $newPhrase)
+                    LazyVGrid(columns: keyColumns, spacing: 6) {
+                        ForEach(keys(for: target), id: \.self) { key in
+                            Button {
+                                newKey = key
+                            } label: {
+                                Text(key)
+                                    .font(.system(.subheadline, design: .monospaced, weight: .semibold))
+                                    .frame(maxWidth: .infinity, minHeight: 34)
+                                    .background(newKey == key
+                                                ? Color(hex: "#07C160")
+                                                : Color(hex: "#E8F7F0"))
+                                    .foregroundColor(newKey == key ? .white : Color(hex: "#047842"))
+                                    .cornerRadius(7)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    HStack {
+                        Text("\(newKey) 键短语").font(.caption).foregroundColor(.secondary)
+                        Spacer()
+                        Text("写入 [KEY_\(newKey)] UPINPUT")
+                            .font(.caption2.monospaced()).foregroundColor(.secondary)
+                    }
+                    HStack(spacing: 8) {
+                        TextField("常用短语（如：手机号、地址）", text: $newPhrase)
+                            .textFieldStyle(.roundedBorder)
+                        Button("写入") {
+                            let trimmed = newPhrase.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !trimmed.isEmpty else { return }
+                            store.config.phrases.removeAll {
+                                $0.target == target && $0.key.uppercased() == newKey
+                            }
+                            store.config.phrases.append(
+                                LongPressPhrase(target: target, key: newKey, phrase: trimmed)
+                            )
+                            store.config.save()
+                            newPhrase = ""
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Color(hex: "#07C160"))
+                        .disabled(newPhrase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
                 }
-                Button("写入 \(target).ini 的 [KEY_\(newKey)] UPINPUT") {
-                    let trimmed = newPhrase.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !trimmed.isEmpty else { return }
-                    store.config.phrases.removeAll { $0.target == target && $0.key.uppercased() == newKey }
-                    store.config.phrases.append(
-                        LongPressPhrase(target: target, key: newKey, phrase: trimmed)
-                    )
-                    store.config.save()
-                    newPhrase = ""
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(Color(hex: "#07C160"))
-                .disabled(newPhrase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .padding(.vertical, 4)
             }
 
             Section("\(target).ini 已配置 \(visiblePhrases.count) 条") {
