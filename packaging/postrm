@@ -17,6 +17,7 @@ if PLUGIN="$(find_plugin_dir)" && [ -d "$BACKUP_DIR" ]; then
     fi
     # 清除本工具新增的临时文件
     rm -f "$PLUGIN"/wxkb_tuner_*.png "$PLUGIN"/pending_*.png 2>/dev/null || true
+    restore_plugin_permissions "$PLUGIN"
     resign_plugin "$PLUGIN"
     restart_keyboard
 fi

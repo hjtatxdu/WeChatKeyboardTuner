@@ -16,10 +16,16 @@ fi
 
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
-mkdir -p "$STAGE/Applications" "$STAGE/DEBIAN"
+# Dopamine / Procursus rootless: dpkg 以真实 /(只读系统卷) 为根解包，
+# 因此 deb 内数据路径必须自带 /var/jb 前缀，否则会写到只读的 /Applications。
+mkdir -p "$STAGE/var/jb/Applications" "$STAGE/DEBIAN"
 
-cp -Rp "$APP_SRC" "$STAGE/Applications/WeChatKeyboardTuner.app"
+cp -Rp "$APP_SRC" "$STAGE/var/jb/Applications/WeChatKeyboardTuner.app"
 cp "$ROOT/packaging/control" "$STAGE/DEBIAN/control"
+
+# 随包附带 entitlements，供 postinst 重签主二进制（修正 Xcode 未签入的权限）
+mkdir -p "$STAGE/var/jb/etc/wxkb_tuner"
+cp "$ROOT/App/WeChatKeyboardTuner.entitlements" "$STAGE/var/jb/etc/wxkb_tuner/entitlements.plist"
 
 # 将 common.sh 内联到各维护脚本，避免 dpkg 执行时找不到外部依赖
 for script in preinst postinst postrm; do

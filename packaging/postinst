@@ -8,15 +8,25 @@ APP="/var/jb/Applications/WeChatKeyboardTuner.app"
 [ -d "$APP" ] || APP="/Applications/WeChatKeyboardTuner.app"
 BINNAME="$(defaults read "$APP/Info" CFBundleExecutable 2>/dev/null || printf 'WeChatKeyboardTuner')"
 BIN="$APP/$BINNAME"
+ENT="/var/jb/etc/wxkb_tuner/entitlements.plist"
 
-# 仅主可执行文件需要 setuid root，用于读写 wxkb_plugin.appex
+# 关键：不要设置 setuid 4755。iOS 会以 root 身份启动 App，导致第三方中文键盘扩展无法加载。
+# 改为以 mobile 身份运行，通过 entitlements(no-sandbox + AppBundles) 与 appex 权限放宽实现读写。
 if [ -f "$BIN" ]; then
-    chown root:wheel "$BIN" || true
-    chmod 4755 "$BIN" || true
+    chown root:wheel "$BIN" 2>/dev/null || true
+    chmod 0755 "$BIN" 2>/dev/null || true
+    # 用完整 entitlements 重签主二进制，确保可访问 wxkb.app 的 Bundle 目录
+    for ldid in /var/jb/usr/bin/ldid /usr/bin/ldid; do
+        if [ -x "$ldid" ] && [ -f "$ENT" ]; then
+            "$ldid" -S"$ENT" "$BIN" >/dev/null 2>&1 || true
+            break
+        fi
+    done
 fi
 
-# 首次安装时备份微信输入法原始 ini 与图片资源
+# 首次安装时备份微信输入法原始 ini 与图片资源，并放宽 appex 权限供 App 写入
 if PLUGIN="$(find_plugin_dir)"; then
     backup_originals "$PLUGIN"
+    relax_plugin_permissions "$PLUGIN"
 fi
 exit 0

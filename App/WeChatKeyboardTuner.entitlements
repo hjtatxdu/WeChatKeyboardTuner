@@ -2,16 +2,18 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <!-- 越狱（Dopamine / rootless）环境需要以下权限以访问 wxkb.app 安装目录 -->
+    <!-- Dopamine / Procursus rootless 越狱环境访问 wxkb.app 安装目录所需权限 -->
     <key>platform-application</key>
     <true/>
     <key>com.apple.private.security.no-sandbox</key>
+    <true/>
+    <key>com.apple.private.security.storage.AppBundles</key>
+    <true/>
+    <key>com.apple.private.security.storage.AppDataContainers</key>
     <true/>
     <key>get-task-allow</key>
     <true/>
     <key>run-unsigned-code</key>
     <true/>
-    <key>com.apple.private.security.container-required</key>
-    <false/>
 </dict>
 </plist>

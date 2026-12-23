@@ -72,3 +72,44 @@ backup_originals() {
     mv "$TMPLIST" "$LIST"
     touch "$BACKUP_DIR/.backup_done"
 }
+
+# 记录并放宽 appex 内目录/文件权限，使未提权的 App 进程也能原子写入 ini 与图片
+relax_plugin_permissions() {
+    PLUGIN="$1"
+    PERM="$BACKUP_DIR/permissions.txt"
+    [ -f "$PERM" ] && return 0
+
+    TMPPERM="$PERM.tmp"
+    : > "$TMPPERM" || return 1
+    for item in "$PLUGIN" "$PLUGIN"/*.ini "$PLUGIN"/*.png "$PLUGIN"/*.jpg \
+                "$PLUGIN"/*.jpeg "$PLUGIN"/*.webp \
+                "$PLUGIN/Background_Files" "$PLUGIN/Background_Files"/*; do
+        [ -e "$item" ] || continue
+        rel="${item#$PLUGIN}"
+        [ -z "$rel" ] && rel="."
+        rel="${rel#/}"
+        mode="$(stat -f '%Lp' "$item" 2>/dev/null || printf '644')"
+        owner="$(stat -f '%Su:%Sg' "$item" 2>/dev/null || printf 'mobile:mobile')"
+        printf '%s|%s|%s\n' "$rel" "$mode" "$owner" >> "$TMPPERM"
+        if [ -d "$item" ]; then
+            chmod 0777 "$item" 2>/dev/null || true
+        else
+            chmod 0666 "$item" 2>/dev/null || true
+        fi
+    done
+    mv "$TMPPERM" "$PERM"
+}
+
+# 按 permissions.txt 还原 appex 原始权限与属主
+restore_plugin_permissions() {
+    PLUGIN="$1"
+    PERM="$BACKUP_DIR/permissions.txt"
+    [ -f "$PERM" ] || return 0
+    while IFS='|' read -r rel mode owner; do
+        [ -z "$rel" ] && continue
+        item="$PLUGIN/$rel"
+        [ -e "$item" ] || continue
+        chown "$owner" "$item" 2>/dev/null || true
+        chmod "$mode" "$item" 2>/dev/null || true
+    done < "$PERM"
+}
