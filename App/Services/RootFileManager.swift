@@ -91,6 +91,75 @@ enum RootFileManager {
         return result.sorted { $0.relativePath < $1.relativePath }
     }
 
+    /// 背景候选：大尺寸图片优先，背景关键词优先，但列出 appex 内全部图片以免漏掉真实背景文件
+    static func backgroundCandidates(in pluginDir: URL) -> [ImageAssetInfo] {
+        func area(_ a: ImageAssetInfo) -> Int {
+            Int((a.pixelSize?.width ?? 0) * (a.pixelSize?.height ?? 0))
+        }
+        return imageAssets(in: pluginDir).sorted { a, b in
+            if a.isBackgroundCandidate != b.isBackgroundCandidate {
+                return a.isBackgroundCandidate
+            }
+            let aa = area(a), ba = area(b)
+            if aa != ba { return aa > ba }
+            return a.relativePath < b.relativePath
+        }
+    }
+
+    /// 应用后回读目标文件信息，确认图片确实写入 appex
+    static func assetWriteInfo(relativePath: String, in pluginDir: URL) -> String? {
+        let url = pluginDir.appendingPathComponent(relativePath)
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = attrs[.size] as? NSNumber,
+              let date = attrs[.modificationDate] as? Date else { return nil }
+        let tf = DateFormatter()
+        tf.dateFormat = "HH:mm:ss"
+        return "\(relativePath) · \(size.intValue / 1024) KB · \(tf.string(from: date))"
+    }
+
+    /// 诊断报告：列出 appex、主 wxkb.app 及相关容器目录内的图片，便于定位真实背景资源
+    static func diagnosticImageReport(in pluginDir: URL) -> String {
+        let fm = FileManager.default
+        var out = ""
+        func scan(_ dir: URL, label: String, prefix: String, depth: Int, limit: Int) {
+            guard depth <= 3 else { return }
+            let files = (try? fm.contentsOfDirectory(
+                at: dir, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+                if out.count > 16000 { return }
+                let isDir = (try? file.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+                if isDir {
+                    scan(file, label: label, prefix: prefix + file.lastPathComponent + "/",
+                         depth: depth + 1, limit: limit)
+                } else if imageExtensions.contains(file.pathExtension.lowercased()) {
+                    let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+                    let px = UIImage(contentsOfFile: file.path)?.size
+                    let dim = px.map { "\(Int($0.width))x\(Int($0.height))" } ?? "?"
+                    out += "[\(label)] \(prefix)\(file.lastPathComponent) · \(size / 1024)KB · \(dim)\n"
+                }
+            }
+        }
+        scan(pluginDir, label: "appex", prefix: "", depth: 0, limit: 0)
+        let appDir = pluginDir.deletingLastPathComponent().deletingLastPathComponent()
+        if appDir.lastPathComponent == "wxkb.app" {
+            scan(appDir, label: "wxkb.app", prefix: "", depth: 0, limit: 0)
+        }
+        let libDir = URL(fileURLWithPath: "/var/mobile/Library")
+        if let entries = try? fm.contentsOfDirectory(atPath: libDir.path) {
+            for name in entries where name.lowercased().contains("wxkb")
+                                     || name.lowercased().contains("wechatkeyboard") {
+                let dir = libDir.appendingPathComponent(name)
+                var isDir: ObjCBool = false
+                if fm.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue {
+                    scan(dir, label: "Library/\(name)", prefix: "", depth: 0, limit: 0)
+                }
+            }
+        }
+        return out.isEmpty ? "未扫描到任何图片资源" : out
+    }
+
     static var isRoot: Bool { getuid() == 0 }
 
     /// 首次备份原始 ini / 图片资源（只备份一次，不覆盖），并生成 filelist.txt

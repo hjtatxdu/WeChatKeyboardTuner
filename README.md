@@ -2,7 +2,7 @@
 
 针对 iOS 微信输入法 `wxkb.app/PlugIns/wxkb_plugin.appex` 的本地配置工具，以 **App + deb 包** 形式交付，卸载时按备份清单自动还原微信输入法默认状态。
 
-**v1.1.7**：修复升级时旧 `postrm` 因 iOS `/bin/sh` 不支持 `< "$(cmd)"` 重定向而报 APFS `No such file`、导致 dpkg 卡在半安装状态的问题；`postrm` 改为全程容错，新包可直接接管修复升级。v1.1.6 已修复 `backup` 权限阻断配色、移除图标修改界面并加入 `install.log`。
+**v1.1.8**：8 套配色的浅色普通键改为带主题色（此前几乎全为 `#FFFFFF`，导致看起来只有功能键变色）；背景候选按图片尺寸从大到小排列并列出全部资源，新增「图片资源诊断」与写入回读验证以定位真实背景文件。install.log 显示 `postinst` 仅耗时 1 秒，安装卡顿已解决。v1.1.7 修复了升级时 `postrm` 语法错误。
 
 ## 已校准的真实字段
 
@@ -34,21 +34,21 @@ xcodebuild -project WeChatKeyboardTuner.xcodeproj -scheme WeChatKeyboardTuner \
 ./packaging/build-deb.sh build/Release-iphoneos/WeChatKeyboardTuner.app
 ```
 
-`build-deb.sh` 会生成 `com.wxkb.tuner_1.1.7_iphoneos-arm64.deb`（rootless 布局 `./var/jb/Applications/...`）。`postinst` 用 `0755` + entitlements（`no-sandbox` / `platform-application` / `AppBundles`）伪签主二进制，并批量放宽 appex 资源权限；**不使用 setuid 4755**，否则 iOS 会禁用第三方中文键盘。App 内置素材位于 `App/BuiltinAssets/`，由 XcodeGen 作为资源打包进 App。
+`build-deb.sh` 会生成 `com.wxkb.tuner_1.1.8_iphoneos-arm64.deb`（rootless 布局 `./var/jb/Applications/...`）。`postinst` 用 `0755` + entitlements（`no-sandbox` / `platform-application` / `AppBundles`）伪签主二进制，并批量放宽 appex 资源权限；**不使用 setuid 4755**，否则 iOS 会禁用第三方中文键盘。App 内置素材位于 `App/BuiltinAssets/`，由 XcodeGen 作为资源打包进 App。
 
 ### 云端一键构建（无需 Mac）
 
 仓库已附带 `.github/workflows/build-ios.yml`：把本目录推送到 GitHub 仓库后，在 Actions 页运行 **Build 微信键盘调整 IPA**（或 push 到 main/master 自动触发），macOS runner 会同时产出两个制品：
 
 - `WeChatKeyboardTuner-ipa` → `微信键盘调整.ipa`（已用 `ldid -S` 伪签，可在越狱设备安装）
-- `WeChatKeyboardTuner-deb` → `com.wxkb.tuner_1.1.7_iphoneos-arm64.deb`（实际生效用）
+- `WeChatKeyboardTuner-deb` → `com.wxkb.tuner_1.1.8_iphoneos-arm64.deb`（实际生效用）
 
 > 注意：普通 IPA 受 iOS 沙盒限制，无法读写 `wxkb_plugin.appex`；要让四个功能生效必须安装上面的 deb 包（IPA 仅作为应用本体分发）。
 
 ### 安装与卸载（越狱 iPhone）
 
 ```bash
-sudo dpkg -i com.wxkb.tuner_1.1.7_iphoneos-arm64.deb
+sudo dpkg -i com.wxkb.tuner_1.1.8_iphoneos-arm64.deb
 # 若主屏幕未出现图标，手动刷新一次：
 sudo uicache -a
 # 卸载（自动还原默认状态）
@@ -65,7 +65,7 @@ sudo dpkg -r com.wxkb.tuner
 ```bash
 sudo dpkg --configure -a
 sudo dpkg -r com.wxkb.tuner || true
-sudo dpkg -i com.wxkb.tuner_1.1.7_iphoneos-arm64.deb
+sudo dpkg -i com.wxkb.tuner_1.1.8_iphoneos-arm64.deb
 ```
 
 3. 若 `dpkg` 进程僵死：`sudo killall -9 dpkg`，再执行上面第 2 步。

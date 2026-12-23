@@ -39,7 +39,7 @@ struct ThemePreset: Identifiable, Codable, Equatable {
         ),
         ThemePreset(
             id: "midnight", name: "极夜墨黑", subtitle: "低对比护眼",
-            light: KeyboardPalette(background: "#E5E5EA", key: "#FFFFFF", keyHighlight: "#C7C7CC",
+            light: KeyboardPalette(background: "#E5E5EA", key: "#ECEDF0", keyHighlight: "#C7C7CC",
                                    functionKey: "#D1D1D6", functionHighlight: "#F2F2F7",
                                    accent: "#3A3A3C", text: "#1C1C1E", secondaryText: "#8E8E93"),
             dark: KeyboardPalette(background: "#0F0F12", key: "#8E8E93", keyHighlight: "#48484A",
@@ -48,7 +48,7 @@ struct ThemePreset: Identifiable, Codable, Equatable {
         ),
         ThemePreset(
             id: "glacier_blue", name: "冰川蓝", subtitle: "清透 iOS 蓝",
-            light: KeyboardPalette(background: "#DCEAF8", key: "#FFFFFF", keyHighlight: "#A9C8E8",
+            light: KeyboardPalette(background: "#DCEAF8", key: "#E4F1FF", keyHighlight: "#A9C8E8",
                                    functionKey: "#C6DDF3", functionHighlight: "#EDF6FF",
                                    accent: "#007AFF", text: "#142438", secondaryText: "#53749A"),
             dark: KeyboardPalette(background: "#101B2B", key: "#9AB8D8", keyHighlight: "#3C5C80",
@@ -57,7 +57,7 @@ struct ThemePreset: Identifiable, Codable, Equatable {
         ),
         ThemePreset(
             id: "sakura_pink", name: "樱花粉", subtitle: "柔和浅粉",
-            light: KeyboardPalette(background: "#F9E6EC", key: "#FFFFFF", keyHighlight: "#EFC4D2",
+            light: KeyboardPalette(background: "#F9E6EC", key: "#FFEBF1", keyHighlight: "#EFC4D2",
                                    functionKey: "#F4D4DE", functionHighlight: "#FFF3F7",
                                    accent: "#FF375F", text: "#3A1E28", secondaryText: "#9B6A7B"),
             dark: KeyboardPalette(background: "#24151D", key: "#D6A8BA", keyHighlight: "#6B3E52",
@@ -66,7 +66,7 @@ struct ThemePreset: Identifiable, Codable, Equatable {
         ),
         ThemePreset(
             id: "twilight_purple", name: "暮光紫", subtitle: "温柔紫调",
-            light: KeyboardPalette(background: "#ECE4F9", key: "#FFFFFF", keyHighlight: "#CDB9F0",
+            light: KeyboardPalette(background: "#ECE4F9", key: "#F0E8FF", keyHighlight: "#CDB9F0",
                                    functionKey: "#DFD1F6", functionHighlight: "#F7F2FF",
                                    accent: "#AF52DE", text: "#281C3A", secondaryText: "#7A6599"),
             dark: KeyboardPalette(background: "#1A1426", key: "#B7A3D6", keyHighlight: "#534074",
@@ -75,7 +75,7 @@ struct ThemePreset: Identifiable, Codable, Equatable {
         ),
         ThemePreset(
             id: "warm_amber", name: "暖阳橙", subtitle: "明亮活力",
-            light: KeyboardPalette(background: "#FCEEDB", key: "#FFFFFF", keyHighlight: "#F0D1A4",
+            light: KeyboardPalette(background: "#FCEEDB", key: "#FFF0DA", keyHighlight: "#F0D1A4",
                                    functionKey: "#F7DFBE", functionHighlight: "#FFF8EC",
                                    accent: "#FF9500", text: "#3A2712", secondaryText: "#9A7A52"),
             dark: KeyboardPalette(background: "#241A10", key: "#D6B68E", keyHighlight: "#6B4E2C",
@@ -84,7 +84,7 @@ struct ThemePreset: Identifiable, Codable, Equatable {
         ),
         ThemePreset(
             id: "cream_sand", name: "奶油米白", subtitle: "纸质温润",
-            light: KeyboardPalette(background: "#EFE8DA", key: "#FFFDF8", keyHighlight: "#D8CBB4",
+            light: KeyboardPalette(background: "#EFE8DA", key: "#FBF3E4", keyHighlight: "#D8CBB4",
                                    functionKey: "#E5D9C3", functionHighlight: "#FAF5EA",
                                    accent: "#B07D4F", text: "#3B3228", secondaryText: "#8A7A66"),
             dark: KeyboardPalette(background: "#201C17", key: "#C4B9A6", keyHighlight: "#574D3E",
@@ -93,7 +93,7 @@ struct ThemePreset: Identifiable, Codable, Equatable {
         ),
         ThemePreset(
             id: "liquid_glass", name: "液态玻璃", subtitle: "半透灰蓝",
-            light: KeyboardPalette(background: "#D4E0EA", key: "#F7FAFC", keyHighlight: "#AFC4D4",
+            light: KeyboardPalette(background: "#D4E0EA", key: "#E8F0F7", keyHighlight: "#AFC4D4",
                                    functionKey: "#C4D5E2", functionHighlight: "#EDF4FA",
                                    accent: "#5E7C93", text: "#22313F", secondaryText: "#627A8E"),
             dark: KeyboardPalette(background: "#141D26", key: "#A8C0D4", keyHighlight: "#40586D",

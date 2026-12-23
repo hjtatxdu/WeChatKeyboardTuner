@@ -6,14 +6,15 @@ struct ImageAssetView: View {
     @EnvironmentObject var store: TunerStore
     @State private var bgItem: PhotosPickerItem?
     @State private var message = ""
+    @State private var showingDiagnostics = false
 
     private var assets: [RootFileManager.ImageAssetInfo] {
         guard let dir = store.pluginDir else { return [] }
         return RootFileManager.imageAssets(in: dir)
     }
     private var bgCandidates: [RootFileManager.ImageAssetInfo] {
-        let bgs = assets.filter(\.isBackgroundCandidate)
-        return bgs.isEmpty ? Array(assets.prefix(40)) : Array(bgs.prefix(40))
+        guard let dir = store.pluginDir else { return [] }
+        return Array(RootFileManager.backgroundCandidates(in: dir).prefix(80))
     }
     private var builtins: [String] { ImageTools.builtinAssets(kind: "background") }
     private var preview: UIImage? { ImageTools.stagedImage(store.config.pendingBackgroundFile) }
@@ -89,7 +90,7 @@ struct ImageAssetView: View {
                     Text("将覆盖：\(target)")
                         .font(.caption.monospaced()).foregroundColor(Color(hex: "#047842"))
                 }
-                Text("先点内置背景或相册图片，再确认覆盖目标文件，最后点底部「应用修改」。")
+                Text("先点内置背景或相册图片，再确认覆盖目标文件，最后点底部「应用修改」。背景通常是尺寸最大的图片，列表已按大图优先排列。")
                     .font(.caption).foregroundColor(.secondary)
             }
             .onChange(of: bgItem) { item in
@@ -102,6 +103,28 @@ struct ImageAssetView: View {
 
             if !message.isEmpty {
                 Section { Text(message).font(.caption).foregroundColor(.secondary) }
+            }
+
+            Section {
+                Button("图片资源诊断（用于校准背景文件）") { showingDiagnostics = true }
+            }
+        }
+        .sheet(isPresented: $showingDiagnostics) {
+            NavigationStack {
+                ScrollView {
+                    Text(store.pluginDir.map {
+                        RootFileManager.diagnosticImageReport(in: $0)
+                    } ?? "未找到插件目录")
+                        .font(.system(.caption2, design: .monospaced))
+                        .textSelection(.enabled)
+                        .padding()
+                }
+                .navigationTitle("图片资源诊断")
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("完成") { showingDiagnostics = false }
+                    }
+                }
             }
         }
     }

@@ -63,7 +63,12 @@ final class TunerStore: ObservableObject {
             config.save()
             RootFileManager.restartKeyboard()
             let bgValue = RootFileManager.currentNormalKeyBG(in: dir) ?? "未读取到"
-            status = "已应用并重启键盘 · BG=\(bgValue) · 伪签\(signed ? "完成" : "跳过")"
+            var hint = "BG=\(bgValue) · 伪签\(signed ? "完成" : "跳过")"
+            if let target = config.customBackgroundTarget,
+               let info = RootFileManager.assetWriteInfo(relativePath: target.relativePath, in: dir) {
+                hint += " · 背景=\(info)"
+            }
+            status = "已应用并重启键盘 · \(hint)"
         } catch {
             status = "应用失败：\(error.localizedDescription)"
         }
