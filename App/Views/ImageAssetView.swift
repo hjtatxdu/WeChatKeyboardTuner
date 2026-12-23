@@ -16,11 +16,11 @@ struct ImageAssetView: View {
     }
     private var iconCandidates: [RootFileManager.ImageAssetInfo] {
         let logos = assets.filter(\.isLogoCandidate)
-        return logos.isEmpty ? Array(assets.prefix(30)) : logos
+        return logos.isEmpty ? Array(assets.prefix(60)) : logos
     }
     private var bgCandidates: [RootFileManager.ImageAssetInfo] {
         let bgs = assets.filter(\.isBackgroundCandidate)
-        return bgs.isEmpty ? Array(assets.prefix(30)) : bgs
+        return bgs.isEmpty ? Array(assets.prefix(60)) : bgs
     }
 
     var body: some View {
@@ -83,7 +83,62 @@ struct ImageAssetView: View {
         }
     }
 
-    @ViewBuilder
+    private func builtinStrip(_ builtins: [String], kind: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("内置常用图片（点选即用，共 \(builtins.count) 张）")
+                .font(.caption.weight(.semibold)).foregroundColor(Color(hex: "#047842"))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(builtins, id: \.self) { name in
+                        Button {
+                            useBuiltin(name, kind: kind)
+                        } label: {
+                            VStack(spacing: 4) {
+                                if let img = ImageTools.loadBuiltin(name) {
+                                    Image(uiImage: img)
+                                        .resizable().scaledToFill()
+                                        .frame(width: 64, height: 64)
+                                        .clipped().cornerRadius(8)
+                                        .overlay(RoundedRectangle(cornerRadius: 8)
+                                            .stroke(kind == "icon" ? Color(hex: "#07C160") : .quaternary,
+                                                    lineWidth: 1))
+                                }
+                                Text(builtinLabel(name))
+                                    .font(.caption2).foregroundColor(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private func previewRow(kind: String, preview: UIImage?, pickerItem: Binding<PhotosPickerItem?>) -> some View {
+        HStack(spacing: 14) {
+            if let img = preview {
+                Image(uiImage: img)
+                    .resizable().scaledToFit()
+                    .frame(width: kind == "icon" ? 64 : 96, height: 64)
+                    .cornerRadius(10)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(.quaternary))
+            } else {
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(Color(hex: "#E8F7F0"))
+                    .frame(width: kind == "icon" ? 64 : 96, height: 64)
+                    .overlay(Image(systemName: kind == "icon" ? "app.badge" : "rectangle.on.rectangle")
+                        .foregroundColor(Color(hex: "#07C160")))
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                PhotosPicker(selection: pickerItem, matching: .images) {
+                    Label("从相册选择图片", systemImage: "photo")
+                }
+                Text("先在下方选定要覆盖的目标文件")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+        }
+    }
+
     private func assetSection(
         kind: String, title: String,
         candidates: [RootFileManager.ImageAssetInfo],
@@ -96,59 +151,9 @@ struct ImageAssetView: View {
     ) -> some View {
         Section(title) {
             if !builtins.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("内置常用图片（点选即用，共 \(builtins.count) 张）")
-                        .font(.caption.weight(.semibold)).foregroundColor(Color(hex: "#047842"))
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(builtins, id: \.self) { name in
-                                Button {
-                                    useBuiltin(name, kind: kind)
-                                } label: {
-                                    VStack(spacing: 4) {
-                                        if let img = ImageTools.loadBuiltin(name) {
-                                            Image(uiImage: img)
-                                                .resizable().scaledToFill()
-                                                .frame(width: 64, height: 64)
-                                                .clipped().cornerRadius(8)
-                                                .overlay(RoundedRectangle(cornerRadius: 8)
-                                                    .stroke(kind == "icon" ? Color(hex: "#07C160") : .quaternary,
-                                                            lineWidth: 1))
-                                        }
-                                        Text(builtinLabel(name))
-                                            .font(.caption2).foregroundColor(.secondary)
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                }
+                builtinStrip(builtins, kind: kind)
             }
-
-            HStack(spacing: 14) {
-                if let img = preview {
-                    Image(uiImage: img)
-                        .resizable().scaledToFit()
-                        .frame(width: kind == "icon" ? 64 : 96, height: 64)
-                        .cornerRadius(10)
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(.quaternary))
-                } else {
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(Color(hex: "#E8F7F0"))
-                        .frame(width: kind == "icon" ? 64 : 96, height: 64)
-                        .overlay(Image(systemName: kind == "icon" ? "app.badge"
-                                                                  : "rectangle.on.rectangle")
-                            .foregroundColor(Color(hex: "#07C160")))
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    PhotosPicker(selection: pickerItem, matching: .images) {
-                        Label("从相册选择图片", systemImage: "photo")
-                    }
-                    Text("先在下方选定要覆盖的目标文件")
-                        .font(.caption).foregroundColor(.secondary)
-                }
-            }
+            previewRow(kind: kind, preview: preview, pickerItem: pickerItem)
 
             if !candidates.isEmpty {
                 Picker("覆盖目标文件（\(candidates.count) 个）", selection: Binding(
@@ -205,7 +210,6 @@ struct ImageAssetView: View {
         let target = ImageTarget(relativePath: trimmed, kind: kind)
         if kind == "icon" { store.config.customIconTarget = target }
         else { store.config.customBackgroundTarget = target }
-        // 目标文件变化时，按新的扩展名重新编码已暂存图片
         if let staged = ImageTools.stagedImage(kind == "icon" ? store.config.pendingIconFile
                                                                : store.config.pendingBackgroundFile) {
             stageImage(staged, kind: kind)
