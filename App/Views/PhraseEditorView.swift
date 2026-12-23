@@ -85,58 +85,8 @@ struct PhraseEditorView: View {
             }
 
             Section("增加 / 修改短语") {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("选择按键").font(.caption).foregroundColor(.secondary)
-                        Spacer()
-                        Text("当前：\(newKey)")
-                            .font(.caption.monospaced().weight(.semibold))
-                            .foregroundColor(Color(hex: "#047842"))
-                    }
-                    LazyVGrid(columns: keyColumns, spacing: 6) {
-                        ForEach(keys(for: target), id: \.self) { key in
-                            Button {
-                                newKey = key
-                            } label: {
-                                Text(key)
-                                    .font(.system(.subheadline, design: .monospaced, weight: .semibold))
-                                    .frame(maxWidth: .infinity, minHeight: 34)
-                                    .background(newKey == key
-                                                ? Color(hex: "#07C160")
-                                                : Color(hex: "#E8F7F0"))
-                                    .foregroundColor(newKey == key ? .white : Color(hex: "#047842"))
-                                    .cornerRadius(7)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    HStack {
-                        Text("\(newKey) 键短语").font(.caption).foregroundColor(.secondary)
-                        Spacer()
-                        Text("写入 [KEY_\(newKey)] UPINPUT")
-                            .font(.caption2.monospaced()).foregroundColor(.secondary)
-                    }
-                    HStack(spacing: 8) {
-                        TextField("常用短语（如：手机号、地址）", text: $newPhrase)
-                            .textFieldStyle(.roundedBorder)
-                        Button("写入") {
-                            let trimmed = newPhrase.trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard !trimmed.isEmpty else { return }
-                            store.config.phrases.removeAll {
-                                $0.target == target && $0.key.uppercased() == newKey
-                            }
-                            store.config.phrases.append(
-                                LongPressPhrase(target: target, key: newKey, phrase: trimmed)
-                            )
-                            store.config.save()
-                            newPhrase = ""
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Color(hex: "#07C160"))
-                        .disabled(newPhrase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                }
-                .padding(.vertical, 4)
+                editorBlock
+                    .padding(.vertical, 4)
             }
 
             Section("\(target).ini 已配置 \(visiblePhrases.count) 条") {
@@ -169,6 +119,60 @@ struct PhraseEditorView: View {
                     .font(.caption).foregroundColor(.secondary)
             }
         }
+    }
+
+    private var editorBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("选择按键").font(.caption).foregroundColor(.secondary)
+                Spacer()
+                Text("当前：\(newKey)")
+                    .font(.caption.monospaced().weight(.semibold))
+                    .foregroundColor(Color(hex: "#047842"))
+            }
+            LazyVGrid(columns: keyColumns, spacing: 6) {
+                ForEach(keys(for: target), id: \.self) { key in
+                    keyChip(key)
+                }
+            }
+            HStack {
+                Text("\(newKey) 键短语").font(.caption).foregroundColor(.secondary)
+                Spacer()
+                Text("写入 [KEY_\(newKey)] UPINPUT")
+                    .font(.caption2.monospaced()).foregroundColor(.secondary)
+            }
+            HStack(spacing: 8) {
+                TextField("常用短语（如：手机号、地址）", text: $newPhrase)
+                    .textFieldStyle(.roundedBorder)
+                Button("写入") { writePhrase() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color(hex: "#07C160"))
+                    .disabled(newPhrase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+    }
+
+    private func keyChip(_ key: String) -> some View {
+        Button {
+            newKey = key
+        } label: {
+            Text(key)
+                .font(.system(.subheadline, design: .monospaced, weight: .semibold))
+                .frame(maxWidth: .infinity, minHeight: 34)
+                .background(newKey == key ? Color(hex: "#07C160") : Color(hex: "#E8F7F0"))
+                .foregroundColor(newKey == key ? .white : Color(hex: "#047842"))
+                .cornerRadius(7)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func writePhrase() {
+        let trimmed = newPhrase.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        store.config.phrases.removeAll { $0.target == target && $0.key.uppercased() == newKey }
+        store.config.phrases.append(LongPressPhrase(target: target, key: newKey, phrase: trimmed))
+        store.config.save()
+        newPhrase = ""
     }
 
     private func binding(for id: UUID) -> Binding<String> {
