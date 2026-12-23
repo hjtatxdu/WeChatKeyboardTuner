@@ -17,7 +17,7 @@ struct ContentView: View {
                     Label("深浅配色", systemImage: "palette")
                 }.tag(1)
                 ImageAssetView().tabItem {
-                    Label("图标与背景", systemImage: "photo.on.rectangle")
+                    Label("背景图片", systemImage: "photo.on.rectangle")
                 }.tag(2)
                 SettingsView().tabItem {
                     Label("状态", systemImage: "gearshape")

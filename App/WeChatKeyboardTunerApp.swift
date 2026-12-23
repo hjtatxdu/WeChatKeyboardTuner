@@ -51,13 +51,8 @@ final class TunerStore: ObservableObject {
     func apply() {
         guard let dir = pluginDir else { status = "插件目录不可用"; return }
         do {
-            try RootFileManager.ensureBackup(pluginDir: dir)
+            try? RootFileManager.ensureBackup(pluginDir: dir)
             try INIStore.apply(config: config, to: dir)
-            if let icon = config.customIconTarget, let staged = config.pendingIconFile {
-                try RootFileManager.applyAsset(stagedFileName: staged,
-                                               targetRelativePath: icon.relativePath,
-                                               pluginDir: dir)
-            }
             if let bg = config.customBackgroundTarget, let staged = config.pendingBackgroundFile {
                 try RootFileManager.applyAsset(stagedFileName: staged,
                                                targetRelativePath: bg.relativePath,
@@ -67,9 +62,8 @@ final class TunerStore: ObservableObject {
             let signed = RootFileManager.reSignPluginIfNeeded(pluginDir: dir)
             config.save()
             RootFileManager.restartKeyboard()
-            let bg = RootFileManager.currentNormalKeyBG(in: dir) ?? "未读取到"
-            let iconHint = config.customIconTarget?.relativePath ?? "未选"
-            status = "已应用并重启键盘 · BG=\(bg) · 图标目标=\(iconHint) · 伪签\(signed ? "完成" : "跳过")"
+            let bgValue = RootFileManager.currentNormalKeyBG(in: dir) ?? "未读取到"
+            status = "已应用并重启键盘 · BG=\(bgValue) · 伪签\(signed ? "完成" : "跳过")"
         } catch {
             status = "应用失败：\(error.localizedDescription)"
         }

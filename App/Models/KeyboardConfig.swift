@@ -45,9 +45,12 @@ struct KeyboardConfig: Codable {
 
     static func load() -> KeyboardConfig {
         guard let data = try? Data(contentsOf: storageURL),
-              let config = try? JSONDecoder().decode(KeyboardConfig.self, from: data) else {
+              var config = try? JSONDecoder().decode(KeyboardConfig.self, from: data) else {
             return KeyboardConfig()
         }
+        // v1.1.6 起移除图标修改，清理旧版本残留配置
+        config.customIconTarget = nil
+        config.pendingIconFile = nil
         return config
     }
 

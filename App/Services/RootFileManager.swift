@@ -96,10 +96,12 @@ enum RootFileManager {
     /// 首次备份原始 ini / 图片资源（只备份一次，不覆盖），并生成 filelist.txt
     static func ensureBackup(pluginDir: URL) throws {
         let fm = FileManager.default
-        try fm.createDirectory(at: backupRoot, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: backupRoot, withIntermediateDirectories: true)
         let marker = backupRoot.appendingPathComponent(".backup_done")
         let listURL = backupRoot.appendingPathComponent(fileListName)
         guard !fm.fileExists(atPath: marker.path) else { return }
+        // 旧版本安装的 backup 目录可能属主为 root；写入失败也不能阻断配色与短语应用
+        guard (try? fm.createDirectory(at: backupRoot, withIntermediateDirectories: true)) != nil else { return }
 
         // 仅预备份体积很小的 ini；图片在 applyAsset 覆盖前逐张增量备份，
         // 避免首次启动或安装时全量拷贝 appex 资源造成长时间卡顿
@@ -116,8 +118,8 @@ enum RootFileManager {
                 try fm.copyItem(at: src, to: dst)
             }
         }
-        try relativePaths.joined(separator: "\n").write(to: listURL, atomically: true, encoding: .utf8)
-        try Data("backup".utf8).write(to: marker)
+        try? relativePaths.joined(separator: "\n").write(to: listURL, atomically: true, encoding: .utf8)
+        try? Data("backup".utf8).write(to: marker)
     }
 
     /// 按备份清单恢复默认 ini 与图片资源
@@ -173,11 +175,12 @@ enum RootFileManager {
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
         if FileManager.default.fileExists(atPath: target.path) {
+            // 增量备份失败不应阻断应用流程（例如旧版本安装的 backup 目录属主仍为 root）
             let backup = backupRoot.appendingPathComponent(targetRelativePath)
-            try FileManager.default.createDirectory(at: backup.deletingLastPathComponent(),
-                                                    withIntermediateDirectories: true)
-            if !FileManager.default.fileExists(atPath: backup.path) {
-                try FileManager.default.copyItem(at: target, to: backup)
+            if (try? FileManager.default.createDirectory(at: backup.deletingLastPathComponent(),
+                                                         withIntermediateDirectories: true)) != nil,
+               !FileManager.default.fileExists(atPath: backup.path),
+               (try? FileManager.default.copyItem(at: target, to: backup)) != nil {
                 appendBackupListIfNeeded(targetRelativePath)
             }
             try FileManager.default.removeItem(at: target)

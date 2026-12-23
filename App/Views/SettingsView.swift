@@ -29,7 +29,6 @@ struct SettingsView: View {
             Section("真实字段对照（依据真机样本）") {
                 statusRow("长按短语", value: "[KEY_xxx] UPINPUT= (t9_number / t26_pinyin …)")
                 statusRow("深浅配色", value: "style.ini 中 #浅色,#深色 双值")
-                statusRow("左上角图标", value: "直接覆盖 appex 内 logo 图片")
                 statusRow("键盘背景", value: "直接覆盖 Background_Files / 背景图片")
             }
 
@@ -41,7 +40,7 @@ struct SettingsView: View {
             }
 
             Section("关于") {
-                Text("微信键盘调整 1.1.5 · iOS 16.2+ · 仅用于 Dopamine / rootless 越狱环境。非腾讯官方软件。")
+                Text("微信键盘调整 1.1.6 · iOS 16.2+ · 仅用于 Dopamine / rootless 越狱环境。非腾讯官方软件。")
                     .font(.caption).foregroundColor(.secondary)
             }
         }
