@@ -66,18 +66,26 @@ enum RootFileManager {
     static func imageAssets(in pluginDir: URL) -> [ImageAssetInfo] {
         let fm = FileManager.default
         var result: [ImageAssetInfo] = []
-        let dirs = [pluginDir, pluginDir.appendingPathComponent("Background_Files")]
-        for dir in dirs {
-            guard let files = try? fm.contentsOfDirectory(
-                at: dir, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]
-            ) else { continue }
-            for file in files where imageExtensions.contains(file.pathExtension.lowercased()) {
-                let rel = file.path.replacingOccurrences(of: pluginDir.path + "/", with: "")
-                let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-                let pixels = UIImage(contentsOfFile: file.path)?.size
-                result.append(ImageAssetInfo(relativePath: rel, fileSize: size, pixelSize: pixels))
+        // 递归扫描 appex 内图片资源（最多 4 层），避免漏掉 Background_Files 等子目录
+        func scan(_ dir: URL, depth: Int) {
+            guard depth <= 4,
+                  let files = try? fm.contentsOfDirectory(
+                      at: dir, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
+                      options: [.skipsHiddenFiles]
+                  ) else { return }
+            for file in files {
+                let isDir = (try? file.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+                if isDir {
+                    scan(file, depth: depth + 1)
+                } else if imageExtensions.contains(file.pathExtension.lowercased()) {
+                    let rel = file.path.replacingOccurrences(of: pluginDir.path + "/", with: "")
+                    let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+                    let pixels = UIImage(contentsOfFile: file.path)?.size
+                    result.append(ImageAssetInfo(relativePath: rel, fileSize: size, pixelSize: pixels))
+                }
             }
         }
+        scan(pluginDir, depth: 0)
         return result.sorted { $0.relativePath < $1.relativePath }
     }
 
