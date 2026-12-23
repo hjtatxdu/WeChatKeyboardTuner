@@ -38,7 +38,7 @@ for script in preinst postinst postrm; do
 done
 chmod 0755 "$STAGE/DEBIAN/control"
 
-VER="$(awk -F': ' '/^Version:/{print $2}' "$ROOT/packaging/control")"
+VER="$(awk -F': ' '/^Version:/{print $2}' "$ROOT/packaging/control" | tr -d '\r\n')"
 OUT="$ROOT/com.wxkb.tuner_${VER}_iphoneos-arm64.deb"
 dpkg-deb -Zxz --build "$STAGE" "$OUT"
 echo "已生成: $OUT"
