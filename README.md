@@ -50,14 +50,14 @@ xcodebuild -project WeChatKeyboardTuner.xcodeproj -scheme WeChatKeyboardTuner \
 ### 安装与卸载（越狱 iPhone）
 
 ```bash
-sudo dpkg -i com.wxkb.tuner_1.1.3_iphoneos-arm64.deb
+sudo dpkg -i com.wxkb.tuner_1.1.4_iphoneos-arm64.deb
 # 若主屏幕未出现图标，手动刷新一次：
 sudo uicache -p
 # 卸载（自动还原默认状态）
 sudo dpkg -r com.wxkb.tuner
 ```
 
-> v1.1.3 起已从 `postinst` 移除 `uicache` 与整包 `ldid -S`，避免 Sileo 在 maintainer script 阶段卡住进度条；图标刷新改为安装后按需手动执行。
+> v1.1.4 起已从 `postinst` 移除 `uicache` 与整包 `ldid -S`，避免 Sileo 在 maintainer script 阶段卡住进度条；图标刷新改为安装后按需手动执行。
 
 ### Sileo 安装卡住时的处理
 
@@ -67,7 +67,7 @@ sudo dpkg -r com.wxkb.tuner
 ```bash
 sudo dpkg --configure -a
 sudo dpkg -r com.wxkb.tuner || true
-sudo dpkg -i com.wxkb.tuner_1.1.3_iphoneos-arm64.deb
+sudo dpkg -i com.wxkb.tuner_1.1.4_iphoneos-arm64.deb
 ```
 
 3. 若 `dpkg` 进程僵死：`sudo killall -9 dpkg`，再执行上面第 2 步。
