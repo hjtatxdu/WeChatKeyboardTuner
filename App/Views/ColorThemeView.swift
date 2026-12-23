@@ -16,23 +16,7 @@ struct ColorThemeView: View {
 
     var body: some View {
         List {
-            Section {
-                Picker("编辑外观", selection: $mode) {
-                    ForEach(ColorMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                // 浅色/深色实时预览
-                HStack(spacing: 6) {
-                    previewKey("A", bg: palette.key, fg: palette.text)
-                    previewKey("符", bg: palette.functionKey, fg: palette.text)
-                    previewKey("发送", bg: palette.accent, fg: "#FEFEFE")
-                }
-                .padding(8)
-                .background(palette.bgColor.opacity(mode == .dark ? 0.75 : 1))
-                .cornerRadius(12)
-            }
-
-            Section("8 个推荐配色") {
+            Section("8 个推荐配色（点选后按「应用修改」生效）") {
                 ForEach(ThemePreset.presets) { preset in
                     Button {
                         store.config.presetID = preset.id
@@ -64,6 +48,22 @@ struct ColorThemeView: View {
                     }
                     .buttonStyle(.plain)
                 }
+            }
+
+            Section {
+                Picker("编辑外观", selection: $mode) {
+                    ForEach(ColorMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                // 浅色/深色实时预览
+                HStack(spacing: 6) {
+                    previewKey("A", bg: palette.key, fg: palette.text)
+                    previewKey("符", bg: palette.functionKey, fg: palette.text)
+                    previewKey("发送", bg: palette.accent, fg: "#FEFEFE")
+                }
+                .padding(8)
+                .background(palette.bgColor.opacity(mode == .dark ? 0.75 : 1))
+                .cornerRadius(12)
             }
 
             Section("\(mode.rawValue)细节微调") {
