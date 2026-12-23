@@ -2,7 +2,7 @@
 
 针对 iOS 微信输入法 `wxkb.app/PlugIns/wxkb_plugin.appex` 的本地配置工具，以 **App + deb 包** 形式交付，卸载时按备份清单自动还原微信输入法默认状态。
 
-**v1.1.0 已依据真机 12 个 ini 样本完成字段校准**，不再是占位映射。
+**v1.1.5**：已依据真机 12 个 ini 样本完成字段校准；修复键盘扩展进程未重启导致配色/图标不生效、图片覆盖后未重签、安装期逐文件拷贝与 chmod 导致 Sileo 进度条末尾卡顿等问题。
 
 ## 已校准的真实字段
 
@@ -22,7 +22,7 @@
 3. **左上角图标**：扫描 appex 内现有图片资源供选择要覆盖的目标文件，支持相册选图或 4 张内置常用图标，自动居中裁切为 180×180 并按目标扩展名输出。
 4. **键盘背景**：扫描 `Background_Files` 等资源供选择目标文件，支持相册选图或 4 张内置背景，等比缩放长边至 2048px。
 
-**卸载还原**：`preinst` / `postinst` 首次安装时把全部 `*.ini` 与图片资源备份到 `/var/mobile/Library/WeChatKeyboardTuner/backup` 并生成 `filelist.txt`；`postrm` 在 `dpkg -r` 时按清单逐项拷回，长按短语 `UPINPUT` 因此会恢复为安装前默认状态。App 内也提供「还原默认」按钮。
+**卸载还原**：`postinst` 首次安装时只备份体积很小的 `*.ini` 并生成 `filelist.txt`（批量 `cp` / `chmod`，安装不再卡顿）；图片在 App 覆盖前逐张增量备份并追加清单。`postrm` 在 `dpkg -r` 时按清单还原，长按短语 `UPINPUT` 因此会恢复为安装前默认状态。App 内也提供「还原默认」按钮。
 
 ## 构建（macOS + Xcode 14.2+）
 
@@ -36,28 +36,28 @@ xcodebuild -project WeChatKeyboardTuner.xcodeproj -scheme WeChatKeyboardTuner \
 ./packaging/build-deb.sh build/Release-iphoneos/WeChatKeyboardTuner.app
 ```
 
-`build-deb.sh` 会生成 `com.wxkb.tuner_1.1.0_iphoneos-arm64.deb`，其中 `postinst` 会把 App 可执行文件设为 `root:wheel` + `4755`（setuid root），使其获得修改 wxkb 目录的权限。App 内置素材位于 `App/BuiltinAssets/`，由 XcodeGen 作为资源打包进 App。
+`build-deb.sh` 会生成 `com.wxkb.tuner_1.1.5_iphoneos-arm64.deb`（rootless 布局 `./var/jb/Applications/...`）。`postinst` 用 `0755` + entitlements（`no-sandbox` / `platform-application` / `AppBundles`）伪签主二进制，并批量放宽 appex 资源权限；**不使用 setuid 4755**，否则 iOS 会禁用第三方中文键盘。App 内置素材位于 `App/BuiltinAssets/`，由 XcodeGen 作为资源打包进 App。
 
 ### 云端一键构建（无需 Mac）
 
 仓库已附带 `.github/workflows/build-ios.yml`：把本目录推送到 GitHub 仓库后，在 Actions 页运行 **Build 微信键盘调整 IPA**（或 push 到 main/master 自动触发），macOS runner 会同时产出两个制品：
 
 - `WeChatKeyboardTuner-ipa` → `微信键盘调整.ipa`（已用 `ldid -S` 伪签，可在越狱设备安装）
-- `WeChatKeyboardTuner-deb` → `com.wxkb.tuner_1.1.0_iphoneos-arm64.deb`（setuid root，实际生效用）
+- `WeChatKeyboardTuner-deb` → `com.wxkb.tuner_1.1.5_iphoneos-arm64.deb`（实际生效用）
 
 > 注意：普通 IPA 受 iOS 沙盒限制，无法读写 `wxkb_plugin.appex`；要让四个功能生效必须安装上面的 deb 包（IPA 仅作为应用本体分发）。
 
 ### 安装与卸载（越狱 iPhone）
 
 ```bash
-sudo dpkg -i com.wxkb.tuner_1.1.4_iphoneos-arm64.deb
+sudo dpkg -i com.wxkb.tuner_1.1.5_iphoneos-arm64.deb
 # 若主屏幕未出现图标，手动刷新一次：
-sudo uicache -p
+sudo uicache -a
 # 卸载（自动还原默认状态）
 sudo dpkg -r com.wxkb.tuner
 ```
 
-> v1.1.4 起已从 `postinst` 移除 `uicache` 与整包 `ldid -S`，避免 Sileo 在 maintainer script 阶段卡住进度条；图标刷新改为安装后按需手动执行。
+> v1.1.5 起 `postinst` 不再全量备份图片、不再逐文件 `stat`/`chmod`，Sileo 安装后期不再长时间卡顿；图标刷新改为安装后按需手动执行。
 
 ### Sileo 安装卡住时的处理
 
@@ -67,7 +67,7 @@ sudo dpkg -r com.wxkb.tuner
 ```bash
 sudo dpkg --configure -a
 sudo dpkg -r com.wxkb.tuner || true
-sudo dpkg -i com.wxkb.tuner_1.1.4_iphoneos-arm64.deb
+sudo dpkg -i com.wxkb.tuner_1.1.5_iphoneos-arm64.deb
 ```
 
 3. 若 `dpkg` 进程僵死：`sudo killall -9 dpkg`，再执行上面第 2 步。
@@ -77,8 +77,9 @@ sudo dpkg -i com.wxkb.tuner_1.1.4_iphoneos-arm64.deb
 - 进入 App 后先到「状态」页确认已定位 `wxkb_plugin.appex` 且「原始备份：已就绪」。
 - 改短语前建议先点「从当前 ini 读取已有短语」，这样是在真实当前值上增删，删除时可对照恢复。
 - 改 26 键字母的 `UPINPUT` 会覆盖原有的上滑数字/符号输入；常用短语推荐放在 `t9_number.ini` 的数字键上（与样本中已配置的手机号、邮箱用法一致）。
-- 图标与背景需先选定「覆盖目标文件」，若列表里没有正确目标，可在「手动输入相对路径」里填 Filza 中看到的实际文件名。
-- 每次点「应用修改」后会伪签 appex 并重启 `wxkb` 进程；若键盘未生效，可手动在 Filza 中确认 `ldid` 与 `killall` 可用，或注销一次。
+- 图标与背景先在「点击缩略图指定覆盖目标」中选中真正显示的那张图片（也可在菜单或手动路径中指定），再选内置图片或相册图，最后点「应用修改」。
+- 每次点「应用修改」会先写 ini 与图片、统一伪签 appex，再强制结束**所有** `wxkb` 相关进程（含 `wxkb_plugin` 键盘扩展）。由于 iOS 键盘由宿主 App（微信/信息/备忘录）托管，若仍显示旧配色或旧图标，请从后台彻底划掉当前输入 App 后重新打开键盘；也可到「状态」页点「强制重启微信输入法进程」。
+- 「状态」页会显示当前 `style.ini` 的 `[STYLE_NORMAL] BG` 值，用于确认配色确实写入磁盘。
 
 ## 风险提示
 

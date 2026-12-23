@@ -216,16 +216,46 @@ enum RootFileManager {
         return INIDocument(text: text).value(in: "STYLE_NORMAL", key: "BG")
     }
 
+    /// 通过 posix_spawn 执行命令并捕获标准输出（iOS 禁用 popen / NSTask）
+    private static func runExecutableOutput(_ path: String, arguments: [String]) -> String? {
+        var pid: pid_t = 0
+        var argv: [UnsafeMutablePointer<CChar>?] = [strdup(path)]
+        argv.append(contentsOf: arguments.map { strdup($0) })
+        argv.append(nil)
+        defer { for p in argv { free(p) } }
+
+        var fd = [Int32](repeating: 0, count: 2)
+        guard pipe(&fd) == 0 else { return nil }
+        var actions = posix_spawn_file_actions_t()
+        guard posix_spawn_file_actions_init(&actions) == 0 else {
+            close(fd[0]); close(fd[1]); return nil
+        }
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        _ = posix_spawn_file_actions_addclose(&actions, fd[0])
+        _ = posix_spawn_file_actions_adddup2(&actions, fd[1], 1)
+        _ = posix_spawn_file_actions_addclose(&actions, fd[1])
+        guard posix_spawn(&pid, path, &actions, nil, &argv, nil) == 0 else {
+            close(fd[0]); close(fd[1]); return nil
+        }
+        close(fd[1])
+        var data = Data()
+        var buf = [UInt8](repeating: 0, count: 4096)
+        while true {
+            let n = read(fd[0], &buf, buf.count)
+            if n <= 0 { break }
+            data.append(buf, count: n)
+        }
+        close(fd[0])
+        _ = waitpid(pid, nil, 0)
+        return String(data: data, encoding: .utf8)
+    }
+
     /// 枚举当前运行的微信输入法相关进程名（主 App 与键盘扩展通常不同名）
     private static func runningWXKBProcesses() -> [String] {
         let psCandidates = ["/var/jb/usr/bin/ps", "/usr/bin/ps", "/bin/ps"]
         guard let ps = psCandidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }),
-              let fp = popen("\(ps) -axo pid=,comm=,args=", "r") else { return [] }
-        defer { pclose(fp) }
-        var buf = [CChar](repeating: 0, count: 4096)
-        var output = ""
-        while fgets(&buf, Int32(buf.count), fp) != nil {
-            output += String(cString: buf)
+              let output = runExecutableOutput(ps, arguments: ["-axo", "pid=,comm=,args="]) else {
+            return []
         }
         let selfExec = (Bundle.main.executableURL?.lastPathComponent ?? "")
         var names = Set<String>()
