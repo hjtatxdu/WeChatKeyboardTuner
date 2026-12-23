@@ -4,20 +4,12 @@ set -e
 # 注意：不要在 maintainer script 中调用 uicache / ldid -S 整包伪签，
 # 否则在 Dopamine + Sileo 上会阻塞图标缓存刷新导致安装进度条卡死。
 
-LOG_DIR="/var/mobile/Library/WeChatKeyboardTuner"
-LOG="$LOG_DIR/install.log"
-mkdir -p "$LOG_DIR" "$BACKUP_DIR" 2>/dev/null || true
-# 关键：让 App（mobile 身份）可以写入 backup 与 install.log，
-# 否则覆盖图片前的增量备份会报「没有访问 backup 的权限」并中断配色应用。
-chown -R mobile:mobile "$LOG_DIR" 2>/dev/null || true
-chmod 0777 "$LOG_DIR" "$BACKUP_DIR" 2>/dev/null || true
+# 清理旧版本遗留的调试日志，不在系统中写入任何无用文件
+rm -f "/var/mobile/Library/WeChatKeyboardTuner/install.log" 2>/dev/null || true
 
-T0="$(date +%s 2>/dev/null || printf '0')"
-log_step() {
-    NOW="$(date +%s 2>/dev/null || printf '0')"
-    printf '[%s] %s (+%ss)\n' "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null || printf '?')" "$1" "$((NOW - T0))" >> "$LOG" 2>/dev/null || true
-}
-log_step "postinst start"
+mkdir -p "$BACKUP_DIR" 2>/dev/null || true
+# 让 App（mobile 身份）可以写入 backup 目录，避免覆盖图片前增量备份报错中断配色应用
+chmod 0777 "$BACKUP_DIR" 2>/dev/null || true
 
 APP="/var/jb/Applications/WeChatKeyboardTuner.app"
 [ -d "$APP" ] || APP="/Applications/WeChatKeyboardTuner.app"
@@ -38,17 +30,10 @@ if [ -f "$BIN" ]; then
         fi
     done
 fi
-log_step "binary chmod + ldid done"
 
 # 首次安装时仅备份原始 ini（图片由 App 覆盖前增量备份），批量放宽 appex 权限供 App 写入
 if PLUGIN="$(find_plugin_dir)"; then
-    log_step "plugin found: $PLUGIN"
     backup_originals "$PLUGIN"
-    log_step "backup_originals done"
     relax_plugin_permissions "$PLUGIN"
-    log_step "relax_plugin_permissions done"
-else
-    log_step "plugin not found"
 fi
-log_step "postinst done"
 exit 0

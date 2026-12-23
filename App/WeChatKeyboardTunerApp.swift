@@ -53,10 +53,27 @@ final class TunerStore: ObservableObject {
         do {
             try? RootFileManager.ensureBackup(pluginDir: dir)
             try INIStore.apply(config: config, to: dir)
-            if let bg = config.customBackgroundTarget, let staged = config.pendingBackgroundFile {
-                try RootFileManager.applyAsset(stagedFileName: staged,
-                                               targetRelativePath: bg.relativePath,
-                                               pluginDir: dir)
+            var replaced = 0
+            if let staged = config.pendingBackgroundFile {
+                if config.backgroundBatchMode == true,
+                   let image = ImageTools.stagedImage(staged) {
+                    let targets = RootFileManager.backgroundBatchTargets(in: dir)
+                    for asset in targets {
+                        let ext = (asset.relativePath as NSString).pathExtension
+                        guard let data = ImageTools.prepare(from: image, targetExtension: ext,
+                                                            squareCrop: false, maxSide: 2048) else { continue }
+                        if (try? RootFileManager.applyImageData(data,
+                                                                targetRelativePath: asset.relativePath,
+                                                                pluginDir: dir)) != nil {
+                            replaced += 1
+                        }
+                    }
+                } else if let bg = config.customBackgroundTarget {
+                    try RootFileManager.applyAsset(stagedFileName: staged,
+                                                   targetRelativePath: bg.relativePath,
+                                                   pluginDir: dir)
+                    replaced = 1
+                }
             }
             // 所有 ini 与图片都写完后统一重签，避免覆盖图片后签名失效导致资源不加载
             let signed = RootFileManager.reSignPluginIfNeeded(pluginDir: dir)
@@ -64,9 +81,12 @@ final class TunerStore: ObservableObject {
             RootFileManager.restartKeyboard()
             let bgValue = RootFileManager.currentNormalKeyBG(in: dir) ?? "未读取到"
             var hint = "BG=\(bgValue) · 伪签\(signed ? "完成" : "跳过")"
+            if replaced > 0 {
+                hint += " · 已替换 \(replaced) 张背景资源"
+            }
             if let target = config.customBackgroundTarget,
                let info = RootFileManager.assetWriteInfo(relativePath: target.relativePath, in: dir) {
-                hint += " · 背景=\(info)"
+                hint += " · \(info)"
             }
             status = "已应用并重启键盘 · \(hint)"
         } catch {

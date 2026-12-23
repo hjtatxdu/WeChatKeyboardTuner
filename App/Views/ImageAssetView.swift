@@ -7,6 +7,7 @@ struct ImageAssetView: View {
     @State private var bgItem: PhotosPickerItem?
     @State private var message = ""
     @State private var showingDiagnostics = false
+    @State private var showManualTarget = false
 
     private var assets: [RootFileManager.ImageAssetInfo] {
         guard let dir = store.pluginDir else { return [] }
@@ -19,13 +20,14 @@ struct ImageAssetView: View {
     private var builtins: [String] { ImageTools.builtinAssets(kind: "background") }
     private var preview: UIImage? { ImageTools.stagedImage(store.config.pendingBackgroundFile) }
     private var selectedTarget: String? { store.config.customBackgroundTarget?.relativePath }
+    private var batchMode: Bool { store.config.backgroundBatchMode != false }
 
     var body: some View {
         List {
             Section("键盘背景图片") {
                 if !builtins.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("内置常用背景（点选即用）")
+                        Text("内置常用背景（点选后按「应用修改」）")
                             .font(.caption.weight(.semibold)).foregroundColor(Color(hex: "#047842"))
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 10) {
@@ -71,27 +73,31 @@ struct ImageAssetView: View {
                     }
                 }
 
-                if !bgCandidates.isEmpty {
-                    Picker("覆盖目标文件（\(bgCandidates.count) 个）", selection: Binding(
-                        get: { selectedTarget ?? "" },
-                        set: { setTarget($0) }
-                    )) {
-                        Text("未选择").tag("")
-                        ForEach(bgCandidates) { asset in
-                            Text("\(asset.displayName) (\(asset.fileSize / 1024) KB)").tag(asset.relativePath)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                } else {
-                    Text("未在 appex 内扫描到图片资源").font(.caption).foregroundColor(.orange)
-                }
+                Text(batchMode
+                     ? "当前模式：自动替换 appex 内全部疑似背景资源（推荐，无需挑文件名）"
+                     : "当前模式：仅覆盖指定文件 \(selectedTarget ?? "未选择")")
+                    .font(.caption).foregroundColor(Color(hex: "#047842"))
 
-                if let target = selectedTarget {
-                    Text("将覆盖：\(target)")
-                        .font(.caption.monospaced()).foregroundColor(Color(hex: "#047842"))
+                DisclosureGroup("手动指定单个覆盖目标（可选）", isExpanded: $showManualTarget) {
+                    if !bgCandidates.isEmpty {
+                        Picker("覆盖目标文件（\(bgCandidates.count) 个）", selection: Binding(
+                            get: { selectedTarget ?? "" },
+                            set: { setTarget($0) }
+                        )) {
+                            Text("自动批量替换").tag("")
+                            ForEach(bgCandidates) { asset in
+                                Text("\(asset.displayName) (\(asset.fileSize / 1024) KB)").tag(asset.relativePath)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                    } else {
+                        Text("未在 appex 内扫描到图片资源").font(.caption).foregroundColor(.orange)
+                    }
+                    if let target = selectedTarget {
+                        Text("将覆盖：\(target)")
+                            .font(.caption.monospaced()).foregroundColor(.secondary)
+                    }
                 }
-                Text("先点内置背景或相册图片，再确认覆盖目标文件，最后点底部「应用修改」。背景通常是尺寸最大的图片，列表已按大图优先排列。")
-                    .font(.caption).foregroundColor(.secondary)
             }
             .onChange(of: bgItem) { item in
                 guard let item else { return }
@@ -106,7 +112,7 @@ struct ImageAssetView: View {
             }
 
             Section {
-                Button("图片资源诊断（用于校准背景文件）") { showingDiagnostics = true }
+                Button("图片资源诊断（校准背景文件）") { showingDiagnostics = true }
             }
         }
         .sheet(isPresented: $showingDiagnostics) {
@@ -139,25 +145,28 @@ struct ImageAssetView: View {
 
     private func setTarget(_ path: String) {
         let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else {
+            store.config.customBackgroundTarget = nil
+            store.config.backgroundBatchMode = true
+            if let img = preview { stageImage(img) }
+            store.config.save()
+            return
+        }
         store.config.customBackgroundTarget = ImageTarget(relativePath: trimmed, kind: "background")
+        store.config.backgroundBatchMode = false
         if let staged = preview { stageImage(staged) }
         store.config.save()
     }
 
     private func useBuiltin(_ name: String) {
         guard let image = ImageTools.loadBuiltin(name) else { return }
-        if store.config.customBackgroundTarget == nil {
-            let guess = bgCandidates.first(where: { $0.relativePath.hasPrefix("Background_Files/") })
-                ?? bgCandidates.first
-            setTarget(guess?.relativePath ?? "Background_Files/background.png")
-        }
+        store.config.backgroundBatchMode = true
         stageImage(image)
-        message = "已选用内置背景 \(name)，目标：\(selectedTarget ?? "未指定")；点「应用修改」生效"
+        message = "已选用内置背景 \(name)，点「应用修改」自动替换背景资源"
     }
 
     private func stageImage(_ image: UIImage) {
-        let ext = (selectedTarget as NSString?)?.pathExtension.lowercased() ?? "png"
+        let ext = batchMode ? "png" : ((selectedTarget as NSString?)?.pathExtension.lowercased() ?? "png")
         guard let data = ImageTools.prepare(from: image, targetExtension: ext,
                                             squareCrop: false, maxSide: 2048) else { return }
         let fileName = "pending_bg." + (ext.isEmpty ? "png" : ext)
@@ -165,7 +174,7 @@ struct ImageAssetView: View {
             try ImageTools.stage(data, name: fileName)
             store.config.pendingBackgroundFile = fileName
             store.config.save()
-            message = selectedTarget == nil ? "图片已暂存，请先选择覆盖目标文件" : "图片已暂存，点「应用修改」生效"
+            message = batchMode ? "图片已暂存，点「应用修改」自动替换背景资源" : "图片已暂存，点「应用修改」生效"
         } catch {
             message = "暂存失败：\(error.localizedDescription)"
         }

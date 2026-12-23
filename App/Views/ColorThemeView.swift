@@ -4,6 +4,7 @@ import UIKit
 struct ColorThemeView: View {
     @EnvironmentObject var store: TunerStore
     @State private var mode: ColorMode = .light
+    @State private var diskBG: String = ""
 
     enum ColorMode: String, CaseIterable {
         case light = "浅色"
@@ -16,21 +17,31 @@ struct ColorThemeView: View {
 
     var body: some View {
         List {
-            Section("8 个推荐配色（点选后按「应用修改」生效）") {
+            Section {
+                HStack {
+                    Text("当前 style.ini 普通键 BG")
+                    Spacer()
+                    Text(diskBG.isEmpty ? "未读取" : diskBG)
+                        .font(.caption.monospaced()).foregroundColor(.secondary)
+                }
+            }
+
+            Section("8 个推荐配色（点选即应用）") {
                 ForEach(ThemePreset.presets) { preset in
                     Button {
                         store.config.presetID = preset.id
                         store.config.lightPalette = preset.light
                         store.config.darkPalette = preset.dark
                         store.config.save()
+                        store.apply()
+                        refreshDiskBG()
                     } label: {
                         HStack(spacing: 10) {
+                            // 三个色块严格对应真机 style.ini：普通键 / 功能键 / 发送键
                             HStack(spacing: 2) {
-                                Color(hex: preset.light.key).frame(width: 16, height: 38)
-                                Color(hex: preset.light.functionKey).frame(width: 16, height: 38)
-                                Color(hex: preset.light.accent).frame(width: 16, height: 38)
-                                Color(hex: preset.dark.key).frame(width: 16, height: 38)
-                                Color(hex: preset.dark.functionKey).frame(width: 16, height: 38)
+                                Color(hex: preset.light.key).frame(width: 20, height: 38)
+                                Color(hex: preset.light.functionKey).frame(width: 20, height: 38)
+                                Color(hex: preset.light.accent).frame(width: 20, height: 38)
                             }
                             .cornerRadius(6)
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
@@ -94,6 +105,12 @@ struct ColorThemeView: View {
                     .font(.caption).foregroundColor(.secondary)
             }
         }
+        .onAppear { refreshDiskBG() }
+    }
+
+    private func refreshDiskBG() {
+        guard let dir = store.pluginDir else { return }
+        diskBG = RootFileManager.currentNormalKeyBG(in: dir) ?? "未读取"
     }
 
     private func previewKey(_ title: String, bg: String, fg: String) -> some View {

@@ -74,13 +74,13 @@ struct ThemePreset: Identifiable, Codable, Equatable {
                                   accent: "#BF5AF2", text: "#F5EEFF", secondaryText: "#A594BF")
         ),
         ThemePreset(
-            id: "warm_amber", name: "暖阳橙", subtitle: "明亮活力",
-            light: KeyboardPalette(background: "#FCEEDB", key: "#FFF0DA", keyHighlight: "#F0D1A4",
-                                   functionKey: "#F7DFBE", functionHighlight: "#FFF8EC",
-                                   accent: "#FF9500", text: "#3A2712", secondaryText: "#9A7A52"),
-            dark: KeyboardPalette(background: "#241A10", key: "#D6B68E", keyHighlight: "#6B4E2C",
-                                  functionKey: "#4A351E", functionHighlight: "#8A673C",
-                                  accent: "#FF9F0A", text: "#FFF5E6", secondaryText: "#BEA27B")
+            id: "warm_amber", name: "活力橙", subtitle: "明亮活力橙",
+            light: KeyboardPalette(background: "#FFE9CC", key: "#FFE0AE", keyHighlight: "#F5C070",
+                                   functionKey: "#FFCA85", functionHighlight: "#FFECCD",
+                                   accent: "#FF8C00", text: "#3A2208", secondaryText: "#8A5A20"),
+            dark: KeyboardPalette(background: "#241709", key: "#C9955A", keyHighlight: "#6B451C",
+                                  functionKey: "#4A3014", functionHighlight: "#8A5C2C",
+                                  accent: "#FF9F0A", text: "#FFF3E0", secondaryText: "#C9A472")
         ),
         ThemePreset(
             id: "cream_sand", name: "奶油米白", subtitle: "纸质温润",

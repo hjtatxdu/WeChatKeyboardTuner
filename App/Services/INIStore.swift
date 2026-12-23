@@ -41,6 +41,15 @@ struct INIDocument {
 
     func hasSection(_ name: String) -> Bool { sections.contains(name) }
 
+    func hasKey(in section: String, key: String) -> Bool {
+        var current = ""
+        for line in lines {
+            if let s = line.section { current = s; continue }
+            if current == section && line.key == key { return true }
+        }
+        return false
+    }
+
     func value(in section: String, key: String) -> String? {
         var current = ""
         for line in lines {
@@ -194,6 +203,30 @@ enum INIStore {
             doc.setValue("[~,'#FEFEFE']", section: "STYLE_RETURN", key: "TINT")
             doc.setValue(WXKBFieldCodec.dual(light.functionHighlight, dark.functionHighlight, darkAlpha: a),
                          section: "STYLE_DEL", key: "HLBG")
+
+            // 真机 style.ini 中下列字段写死了官方灰白色，不同步会导致 Shift / 删除 / 发送
+            // 等按键仍保持默认色，看起来「只改了一部分、和选项不一致」。
+            let fnBG = WXKBFieldCodec.dual(light.functionKey, dark.functionKey, darkAlpha: a)
+            let fnHL = WXKBFieldCodec.dual(light.functionHighlight, dark.functionHighlight, darkAlpha: a)
+            let fnHLOpaque = WXKBFieldCodec.dual(light.functionHighlight, dark.functionHighlight, darkAlpha: nil)
+
+            if doc.hasKey(in: "STYLE_RETURN", key: "HLBG") {
+                doc.setValue("[~,'\(fnHL)']", section: "STYLE_RETURN", key: "HLBG")
+            }
+            if doc.hasKey(in: "STYLE_SHIFT", key: "BG") {
+                doc.setValue("[~,'\(fnHLOpaque)','\(fnHLOpaque)','\(fnBG)','\(fnBG)','\(fnBG)']",
+                             section: "STYLE_SHIFT", key: "BG")
+            }
+            if doc.hasKey(in: "STYLE_SHIFT", key: "HLBG") {
+                doc.setValue("['\(fnBG)','\(fnHLOpaque)','\(fnHLOpaque)','\(fnHLOpaque)','\(fnHL)','\(fnHL)']",
+                             section: "STYLE_SHIFT", key: "HLBG")
+            }
+            if doc.hasKey(in: "STYLE_SHIFT_WUBI", key: "BG") {
+                doc.setValue("[~,'\(fnHL)']", section: "STYLE_SHIFT_WUBI", key: "BG")
+            }
+            if doc.hasKey(in: "STYLE_SHIFT_WUBI", key: "HLBG") {
+                doc.setValue("[~,'\(fnBG)']", section: "STYLE_SHIFT_WUBI", key: "HLBG")
+            }
 
             try doc.render().write(to: styleURL, atomically: true, encoding: .utf8)
         }

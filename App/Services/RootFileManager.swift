@@ -106,6 +106,11 @@ enum RootFileManager {
         }
     }
 
+    /// 批量覆盖目标：背景关键词图片 + 尺寸最大的图片，确保命中真实背景文件
+    static func backgroundBatchTargets(in pluginDir: URL, limit: Int = 16) -> [ImageAssetInfo] {
+        return Array(backgroundCandidates(in: pluginDir).prefix(limit))
+    }
+
     /// 应用后回读目标文件信息，确认图片确实写入 appex
     static func assetWriteInfo(relativePath: String, in pluginDir: URL) -> String? {
         let url = pluginDir.appendingPathComponent(relativePath)
@@ -236,9 +241,19 @@ enum RootFileManager {
     static func applyAsset(stagedFileName: String, targetRelativePath: String,
                            pluginDir: URL) throws {
         let staged = KeyboardConfig.documentsDir.appendingPathComponent(stagedFileName)
-        guard FileManager.default.fileExists(atPath: staged.path) else {
+        guard let data = try? Data(contentsOf: staged) else {
             throw NSError(domain: "WeChatKeyboardTuner", code: 405,
                           userInfo: [NSLocalizedDescriptionKey: "暂存图片不存在"])
+        }
+        try applyImageData(data, targetRelativePath: targetRelativePath, pluginDir: pluginDir)
+    }
+
+    /// 写入图片数据并校验可被系统解码；覆盖前逐张增量备份供卸载还原
+    static func applyImageData(_ data: Data, targetRelativePath: String,
+                               pluginDir: URL) throws {
+        guard UIImage(data: data) != nil else {
+            throw NSError(domain: "WeChatKeyboardTuner", code: 406,
+                          userInfo: [NSLocalizedDescriptionKey: "图片数据无法解码（\(targetRelativePath)）"])
         }
         let target = pluginDir.appendingPathComponent(targetRelativePath)
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(),
@@ -254,7 +269,11 @@ enum RootFileManager {
             }
             try FileManager.default.removeItem(at: target)
         }
-        try FileManager.default.copyItem(at: staged, to: target)
+        try data.write(to: target, options: .atomic)
+        guard UIImage(contentsOfFile: target.path) != nil else {
+            throw NSError(domain: "WeChatKeyboardTuner", code: 407,
+                          userInfo: [NSLocalizedDescriptionKey: "写入后校验失败（\(targetRelativePath)）"])
+        }
     }
 
     /// iOS Foundation 不提供 Process，使用 POSIX posix_spawn 调用越狱工具

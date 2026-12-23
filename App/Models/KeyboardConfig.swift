@@ -32,6 +32,8 @@ struct KeyboardConfig: Codable {
     /// 暂存于 App Documents 的待应用图片文件名（点「应用修改」时才写入 appex）
     var pendingIconFile: String? = nil
     var pendingBackgroundFile: String? = nil
+    /// 为 true 时一次性覆盖 appex 内全部疑似背景大图，避免单个目标选错导致背景不生效
+    var backgroundBatchMode: Bool? = nil
     /// 深色键背景十六进制透明度（默认 66 ≈ 40%，与官方默认一致）
     var darkKeyAlpha: String = "66"
     var updatedAt: Date = Date()
